@@ -1,5 +1,6 @@
 /// <reference lib="webworker" />
 import { computeEquity, type PlayerInput } from '../engine/equity';
+import { analyze } from '../game/ev';
 import { CfrPlusSolver, expectedValue } from '../solver/cfr';
 import { kuhnTree } from '../solver/kuhn';
 import { solvePushFold } from '../solver/pushfold';
@@ -28,6 +29,10 @@ self.onmessage = (e: MessageEvent<WorkerRequest>) => {
         const players: PlayerInput[] = req.players.map((p) =>
           p.kind === 'hand' ? { kind: 'hand', cards: p.cards } : { kind: 'range', range: Float32Array.from(p.range) });
         post({ id: req.id, type: 'equity', result: computeEquity(players, req.board, { iterations: req.iterations }) });
+        break;
+      }
+      case 'analyze': {
+        post({ id: req.id, type: 'analyze', result: analyze(req.state, req.hero, req.history, req.rollouts, req.seed) });
         break;
       }
       case 'kuhn': {

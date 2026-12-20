@@ -1,5 +1,7 @@
 import type { Card } from '../engine/cards';
 import type { EquityResult } from '../engine/equity';
+import type { Analysis, CpuDecision } from '../game/ev';
+import type { HandState } from '../game/holdem';
 import type { CfrVariant } from '../solver/cfr';
 import type { PushFoldParams, PushFoldSolution } from '../solver/pushfold';
 import type { KuhnResult, SerializablePlayer, WorkerRequest, WorkerResponse } from './protocol';
@@ -48,6 +50,11 @@ class SolverClient {
 
   equity(players: SerializablePlayer[], board: Card[], iterations = 200_000): Promise<EquityResult> {
     return this.call({ type: 'equity', players, board, iterations });
+  }
+
+  /** 対戦中の 1 場面について、各アクションの EV と推定レンジを計算する。 */
+  analyze(state: HandState, hero: 0 | 1, history: CpuDecision[], rollouts = 2500, seed = 1): Promise<Analysis> {
+    return this.call({ type: 'analyze', state, hero, history, rollouts, seed });
   }
 
   kuhn(iterations: number, variant: CfrVariant): Promise<KuhnResult> {

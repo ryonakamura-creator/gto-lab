@@ -9,13 +9,16 @@ interface Props {
   highlight?: number;
   details?: (cls: number) => [string, ReactNode][];
   color?: string;
+  /** 凡例: 塗られていないマスの意味と、塗りの幅の意味。 */
+  restLabel?: string;
+  widthNote?: string;
 }
 
 /**
  * 13×13 の戦略表。各マスの塗りの幅がアクションの頻度を表すので、
  * 混合戦略が曖昧な色の濃淡ではなく、部分的なバーとして読める。
  */
-export function RangeGrid({ values, actionLabel, highlight, details, color = 'var(--series-1)' }: Props) {
+export function RangeGrid({ values, actionLabel, highlight, details, color = 'var(--series-1)', restLabel = 'Fold', widthNote = 'マスの一部だけ青 = ときどきその行動をとる（混合戦略）' }: Props) {
   const { tip, show, hide } = useTooltip();
   return (
     <>
@@ -49,8 +52,8 @@ export function RangeGrid({ values, actionLabel, highlight, details, color = 'va
       </div>
       <div className="legend">
         <span><i className="swatch" style={{ background: color }} />{actionLabel}</span>
-        <span><i className="swatch" style={{ background: 'var(--seq-low)' }} />Fold</span>
-        <span>マスの一部だけ青 = ときどきその行動をとる（混合戦略）</span>
+        <span><i className="swatch" style={{ background: 'var(--seq-low)' }} />{restLabel}</span>
+        <span>{widthNote}</span>
       </div>
       {tip}
     </>

@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react';
 import { EquityView } from './ui/EquityView';
 import { GlossaryView } from './ui/GlossaryView';
+import { PlayView } from './ui/PlayView';
 import { SolverView } from './ui/SolverView';
 import { TheoryView } from './ui/TheoryView';
 import { TrainerView } from './ui/TrainerView';
 
 const TABS = [
+  { id: 'play', label: 'CPU対戦', view: PlayView },
   { id: 'solver', label: 'ソルバー', view: SolverView },
   { id: 'trainer', label: 'トレーナー', view: TrainerView },
   { id: 'equity', label: 'エクイティ計算', view: EquityView },
@@ -15,7 +17,7 @@ const TABS = [
 type TabId = (typeof TABS)[number]['id'];
 
 /** URL のハッシュでタブを切り替える。"#trainer" や、用語を直接開く "#glossary/ev" など。 */
-const fromHash = (): TabId => TABS.find((t) => t.id === location.hash.slice(1).split('/')[0])?.id ?? 'solver';
+const fromHash = (): TabId => TABS.find((t) => t.id === location.hash.slice(1).split('/')[0])?.id ?? 'play';
 
 export function App() {
   const [tab, setTab] = useState<TabId>(fromHash);
