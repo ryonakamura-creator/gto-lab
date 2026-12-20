@@ -4,6 +4,7 @@ import type { PushFoldSolution } from '../solver/pushfold';
 import { solver } from '../workers/client';
 import { ConvergenceChart } from './ConvergenceChart';
 import { RangeGrid } from './RangeGrid';
+import { Term } from './Term';
 
 const comboShare = (s: ArrayLike<number>) => HAND_CLASSES.reduce((a, h) => a + s[h.index] * h.combos, 0) / 1326;
 const bb = (v: number) => `${v >= 0 ? '+' : ''}${v.toFixed(3)} bb`;
@@ -37,23 +38,39 @@ export function SolverView() {
 
   return (
     <div className="stack">
+      <details className="guide" open>
+        <summary>はじめての方へ：この画面で分かること</summary>
+        <p>
+          チップが少ないとき（<Term id="stack">スタック</Term>が浅いとき）のポーカーは、「<Term id="push">全部賭ける</Term>か、<Term id="fold">降りる</Term>か」の 2 択で戦うのが基本です。
+          この画面は、<Term id="headsup">1 対 1</Term> の勝負で<b>どの手札なら全部賭けるべきか</b>を、数学的に最適な答え（<Term id="gto">GTO</Term>）として計算します。
+        </p>
+        <ol>
+          <li><b>スタックを選ぶ</b>：スライダーで「お互いが持っているチップの量」を決めます（単位は <Term id="bb">bb</Term>）。</li>
+          <li><b>「ソルブ」を押す</b>：コンピュータが何百回も自分同士で対戦して、最適な戦略を探します（1 秒以内）。</li>
+          <li><b>表を見る</b>：<Term id="grid">13×13 の表</Term>は手札の一覧です。<b>青いマス＝全部賭ける（またはコールする）手札</b>、灰色＝降りる手札です。マスにカーソルを当てると、その手の<Term id="ev">期待値</Term>が分かります。</li>
+        </ol>
+        <p>左の表は先に行動する <Term id="sb">SB</Term> の「全部賭ける手札」、右の表は <Term id="bb-pos">BB</Term> が相手の全部賭けを「受けて立つ手札」です。スタックを減らすと、どんどん青い範囲が広がるのが分かります。</p>
+      </details>
+
       <section className="panel">
-        <h2>Heads-up Push/Fold ナッシュ均衡ソルバー</h2>
+        <h2>Heads-up <Term id="pushfold">Push/Fold</Term> ナッシュ均衡ソルバー</h2>
         <p className="sub">
-          SBはオールインかフォールド、BBはコールかフォールド。169×169 の手札クラス対戦を Discounted CFR で解き、
-          ベストレスポンスで搾取可能性（exploitability）を厳密に計測します。
+          SB はオールインかフォールド、BB はコールかフォールド。169×169 の手札クラス対戦を <Term id="cfr">CFR</Term>（Discounted CFR）で解き、
+          <Term id="br">ベストレスポンス</Term>で <Term id="exploit">exploitability</Term> を厳密に計測します。
         </p>
         <div className="controls">
           <div className="field">
-            <label htmlFor="stack">有効スタック: <b className="num">{stack} bb</b></label>
+            <label htmlFor="stack"><Term id="effective">有効スタック</Term>: <b className="num">{stack} bb</b></label>
             <input id="stack" type="range" min={1} max={30} step={0.5} value={stack} onChange={(e) => setStack(Number(e.target.value))} />
+            <div className="hint">お互いが持っているチップ量（ビッグブラインド何個分か）</div>
           </div>
           <div className="field">
-            <label htmlFor="ante">アンティ (bb)</label>
+            <label htmlFor="ante"><Term id="ante">アンティ</Term> (bb)</label>
             <input id="ante" type="number" min={0} max={1} step={0.05} value={ante} style={{ width: 90 }} onChange={(e) => setAnte(Math.max(0, Number(e.target.value)))} />
+            <div className="hint">分からなければ 0 のままで OK</div>
           </div>
           <div className="field">
-            <label htmlFor="its">イテレーション</label>
+            <label htmlFor="its"><Term id="iteration">イテレーション</Term></label>
             <select id="its" value={iterations} onChange={(e) => setIterations(Number(e.target.value))}>
               {[50, 100, 250, 500, 1000, 2000].map((n) => <option key={n} value={n}>{n}</option>)}
             </select>
@@ -67,16 +84,16 @@ export function SolverView() {
       {sol && (
         <>
           <section className="stats">
-            <div className="stat"><div className="k">SB Push 頻度</div><div className="v">{(comboShare(sol.push) * 100).toFixed(1)}<small>%</small></div></div>
-            <div className="stat"><div className="k">BB Call 頻度</div><div className="v">{(comboShare(sol.call) * 100).toFixed(1)}<small>%</small></div></div>
-            <div className="stat"><div className="k">SB 期待値 / hand</div><div className="v">{sol.gameValue.toFixed(3)}<small>bb</small></div></div>
-            <div className="stat"><div className="k">Exploitability</div><div className="v">{sol.exploitabilityMbb < 0.001 ? sol.exploitabilityMbb.toExponential(1) : sol.exploitabilityMbb.toFixed(3)}<small>mbb/hand</small></div></div>
-            <div className="stat"><div className="k">計算時間</div><div className="v">{sol.ms.toFixed(0)}<small>ms · {sol.iterations} it</small></div></div>
+            <div className="stat"><div className="k">SB が全部賭ける割合</div><div className="v">{(comboShare(sol.push) * 100).toFixed(1)}<small>%</small></div><div className="hint">配られる手札のうち</div></div>
+            <div className="stat"><div className="k">BB がコールする割合</div><div className="v">{(comboShare(sol.call) * 100).toFixed(1)}<small>%</small></div><div className="hint">相手が全部賭けたとき</div></div>
+            <div className="stat"><div className="k">SB の <Term id="ev">期待値</Term></div><div className="v">{sol.gameValue.toFixed(3)}<small>bb</small></div><div className="hint">1 ハンドあたりの平均損得</div></div>
+            <div className="stat"><div className="k"><Term id="exploit">精度（Exploitability）</Term></div><div className="v">{sol.exploitabilityMbb < 0.001 ? sol.exploitabilityMbb.toExponential(1) : sol.exploitabilityMbb.toFixed(3)}<small><Term id="mbb">mbb/hand</Term></small></div><div className="hint">0 に近いほど完璧な GTO</div></div>
+            <div className="stat"><div className="k">計算時間</div><div className="v">{sol.ms.toFixed(0)}<small>ms · {sol.iterations} 回</small></div></div>
           </section>
 
           <div className="grid-2">
             <section className="panel">
-              <h3>SB — Push レンジ（{sol.params.stack}bb）</h3>
+              <h3>SB — 全部賭ける手札（Push <Term id="range">レンジ</Term>・{sol.params.stack}bb）</h3>
               <RangeGrid
                 values={sol.push}
                 actionLabel="Push"
@@ -89,7 +106,7 @@ export function SolverView() {
               <div className="range-text" style={{ marginTop: 12 }}>{sbText || '—'}</div>
             </section>
             <section className="panel">
-              <h3>BB — Call レンジ（Push に対して）</h3>
+              <h3>BB — 相手の全部賭けを受ける手札（Call <Term id="range">レンジ</Term>）</h3>
               <RangeGrid
                 values={sol.call}
                 actionLabel="Call"
@@ -104,10 +121,10 @@ export function SolverView() {
           </div>
 
           <section className="panel">
-            <h3>収束：平均戦略の Exploitability（縦: mbb/hand・対数軸 / 横: イテレーション）</h3>
+            <h3>計算の進み具合（縦: 精度 mbb/hand・対数軸 / 横: 計算回数）</h3>
             <ConvergenceChart data={sol.trace} yLabel="mbb/hand" fmt={fmtMbb} />
             <p className="sub" style={{ marginTop: 8, marginBottom: 0 }}>
-              Exploitability = 両プレイヤーがベストレスポンスで得られる利得の平均。0 ならナッシュ均衡。
+              計算を繰り返すほど線が下がる＝答えが正確になっていく様子です。縦軸は「相手に最善の対策をされたときの損」で、0 なら<Term id="nash">ナッシュ均衡</Term>（完璧な GTO）。
             </p>
           </section>
         </>

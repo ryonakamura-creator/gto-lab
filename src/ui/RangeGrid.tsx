@@ -50,7 +50,7 @@ export function RangeGrid({ values, actionLabel, highlight, details, color = 'va
       <div className="legend">
         <span><i className="swatch" style={{ background: color }} />{actionLabel}</span>
         <span><i className="swatch" style={{ background: 'var(--seq-low)' }} />Fold</span>
-        <span>部分的な塗り = 混合戦略（頻度）</span>
+        <span>マスの一部だけ青 = ときどきその行動をとる（混合戦略）</span>
       </div>
       {tip}
     </>

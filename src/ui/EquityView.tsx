@@ -5,6 +5,15 @@ import { parseRange, rangeCombos } from '../engine/range';
 import type { SerializablePlayer } from '../workers/protocol';
 import { solver } from '../workers/client';
 import { PlayingCard } from './PlayingCard';
+import { Term } from './Term';
+
+const PRESETS = [
+  { label: 'AA 対 KK（最強ペア対決）', players: ['AsAh', 'KsKh'], board: '' },
+  { label: 'ペア 対 2枚の強いカード', players: ['7d7c', 'AsKs'], board: '' },
+  { label: 'フロップでフラッシュを狙う', players: ['AhKh', 'QsQc'], board: 'Th7h2c' },
+  { label: 'AK 対 強いレンジ', players: ['AhKh', 'QQ+, AKs, AKo'], board: '' },
+  { label: '3人でオールイン', players: ['AsAh', 'KdKc', 'Ts9s'], board: '' },
+];
 
 const HAND_RE = /^([2-9TJQKA][cdhs]){2}$/i;
 
@@ -48,11 +57,24 @@ export function EquityView() {
 
   return (
     <div className="stack">
+      <details className="guide" open>
+        <summary>使い方：オールインしたら何%勝てる？</summary>
+        <ol>
+          <li>各プレイヤーの手札を入力します。<b>カードは「ランク＋マーク」</b>で書きます（<Term id="card-notation">h=♥ d=♦ c=♣ s=♠、T=10</Term>）。例：<code>AhKh</code> = A♥K♥</li>
+          <li>相手の手札が分からないときは、<Term id="range">レンジ</Term>（ありそうな手札の範囲）で入力できます。例：<code>QQ+, AK</code> =「QQ・KK・AA・AK のどれか」。<Term id="range-notation">書き方の詳細</Term></li>
+          <li>場のカード（<Term id="board">ボード</Term>）があれば入力し、「計算」を押すと、それぞれの<Term id="equity">勝率（エクイティ）</Term>が出ます。</li>
+        </ol>
+        <p>下の例をクリックすると、入力が自動で入ります。</p>
+        <div className="presets" style={{ marginTop: 8 }}>
+          {PRESETS.map((p) => (
+            <button key={p.label} className="chip" onClick={() => { setInputs(p.players); setBoard(p.board); setResult(null); setError(''); }}>{p.label}</button>
+          ))}
+        </div>
+      </details>
       <section className="panel">
-        <h2>エクイティ計算機</h2>
+        <h2><Term id="equity">エクイティ</Term>計算機</h2>
         <p className="sub">
-          ハンド（<code>AhKh</code>）またはレンジ（<code>TT+, AQs+, A5s-A2s, KQo:0.5</code>）を入力。
-          全員がハンド指定で残りの組み合わせが少なければ全列挙で厳密計算、それ以外はカード除去を考慮したモンテカルロ（標準誤差つき）。
+          全員が手札指定で組み合わせが少なければ全通りを調べて厳密に計算、それ以外は<Term id="card-removal">カード除去</Term>を考慮した<Term id="montecarlo">モンテカルロ法</Term>（標準誤差つき）で計算します。
         </p>
         {inputs.map((t, i) => {
           const p = parsed[i];

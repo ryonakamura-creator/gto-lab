@@ -5,6 +5,7 @@ import type { PushFoldSolution } from '../solver/pushfold';
 import { solver } from '../workers/client';
 import { PlayingCard } from './PlayingCard';
 import { RangeGrid } from './RangeGrid';
+import { Term } from './Term';
 
 type Position = 'SB' | 'BB';
 interface Spot { cards: [Card, Card]; cls: number; stack: number; position: Position }
@@ -73,18 +74,28 @@ export function TrainerView() {
   }, [answer, next, graded]);
 
   const sb = spot.position === 'SB';
-  const aggrLabel = sb ? 'オールイン' : 'コール';
+  const aggrLabel = sb ? 'オールイン' : 'コール（受ける）';
   const verdict = graded && (graded.evLoss < 0.005 ? 'good' : graded.evLoss < 0.1 ? 'ok' : 'bad');
 
   return (
+    <div className="stack">
+    <details className="guide" open={stats.hands < 3}>
+      <summary>遊び方</summary>
+      <ol>
+        <li>あなたの手札 2 枚と、状況（<Term id="stack">チップ量</Term>・<Term id="sb">SB</Term> か <Term id="bb-pos">BB</Term> か）が出ます。</li>
+        <li><b>SB のとき</b>：<Term id="push">全部賭ける</Term>か<Term id="fold">降りる</Term>かを選びます。<b>BB のとき</b>：相手が全部賭けてきたので、<Term id="call">受けて立つ</Term>か降りるかを選びます。</li>
+        <li>答えると、<Term id="gto">GTO</Term> の正解と「<Term id="evloss">どれだけ損したか</Term>」が bb 単位で表示されます。右の表で、あなたの手札が白枠で示されます。</li>
+      </ol>
+      <p>コツ：手札が強いほど、そしてチップが少ないほど、全部賭けるのが正解になりやすいです。キーボードの <span className="kbd">F</span>＝降りる、<span className="kbd">J</span>＝賭ける／受ける、<span className="kbd">Space</span>＝次へ でも操作できます。</p>
+    </details>
     <div className="grid-2">
       <div className="stack">
         <section className="table-felt">
           <div className="cards">{spot.cards.map((c) => <PlayingCard key={c} card={c} />)}</div>
           <div className="situation">
-            <span className="pill">Heads-up</span><span className="pill">有効 {spot.stack}bb</span><span className="pill">{spot.position}</span>
+            <span className="pill">1対1</span><span className="pill">お互い {spot.stack}bb</span><span className="pill">あなたは {spot.position}</span>
             <p style={{ margin: '12px 0 0' }}>
-              {sb ? <>あなたは <strong>SB</strong>。プッシュかフォールドか？</> : <>SB がオールイン。あなたは <strong>BB</strong>。コールかフォールドか？</>}
+              {sb ? <>あなたが先に行動します。<strong>全部賭ける？ 降りる？</strong></> : <>相手（SB）が全部賭けてきました。<strong>受けて立つ？ 降りる？</strong></>}
             </p>
           </div>
         </section>
@@ -97,7 +108,7 @@ export function TrainerView() {
             <div className="title">
               {verdict === 'good' ? '✓ GTO 通り' : verdict === 'ok' ? '△ 小さなミス' : '✗ ミス'} — {HAND_CLASSES[graded.spot.cls].label}
             </div>
-            <div>GTO: {aggrLabel} {(graded.freq * 100).toFixed(0)}% / フォールド {((1 - graded.freq) * 100).toFixed(0)}%</div>
+            <div>GTO の正解: {graded.freq > 0.999 ? `いつも${aggrLabel}` : graded.freq < 0.001 ? 'いつもフォールド' : `${aggrLabel} ${(graded.freq * 100).toFixed(0)}% ／ フォールド ${((1 - graded.freq) * 100).toFixed(0)}%（どちらでもほぼ同じ）`}</div>
             <div className="num">
               EV({aggrLabel}) {graded.evAggr.toFixed(3)}bb · EV(フォールド) {graded.evFold.toFixed(3)}bb
               {graded.evLoss > 0.0005 && <> · <b>損失 {graded.evLoss.toFixed(3)}bb</b></>}
@@ -110,7 +121,7 @@ export function TrainerView() {
         <section className="stats">
           <div className="stat"><div className="k">ハンド数</div><div className="v">{stats.hands}</div></div>
           <div className="stat"><div className="k">正答率</div><div className="v">{stats.hands ? ((stats.correct / stats.hands) * 100).toFixed(0) : '—'}<small>%</small></div></div>
-          <div className="stat"><div className="k">平均EV損失</div><div className="v">{stats.hands ? (stats.evLoss / stats.hands).toFixed(3) : '—'}<small>bb/hand</small></div></div>
+          <div className="stat"><div className="k">1 ハンドの平均損失</div><div className="v">{stats.hands ? (stats.evLoss / stats.hands).toFixed(3) : '—'}<small>bb/hand</small></div></div>
         </section>
         <button className="btn secondary" style={{ alignSelf: 'start' }} onClick={() => setStats({ hands: 0, correct: 0, evLoss: 0 })}>成績をリセット</button>
       </div>
@@ -123,9 +134,10 @@ export function TrainerView() {
             highlight={graded.spot.cls}
           />
         ) : (
-          <p className="sub">EV 損失は「最善の行動」と「選んだ行動」の期待値差（bb）。混合戦略のハンドはどちらを選んでも損失ほぼ 0 です。</p>
+          <p className="sub">「損失」は、最善の行動を選んだ場合と比べて平均でどれだけ損したか（bb）です。0 なら GTO 通り。正解が「ときどき」の手札は、どちらを選んでも損はほぼ 0 です。</p>
         )}
       </section>
+    </div>
     </div>
   );
 }

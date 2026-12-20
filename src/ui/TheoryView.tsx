@@ -3,6 +3,7 @@ import type { CfrVariant } from '../solver/cfr';
 import type { KuhnResult } from '../workers/protocol';
 import { solver } from '../workers/client';
 import { ConvergenceChart } from './ConvergenceChart';
+import { Term } from './Term';
 
 /** Analytic equilibrium of Kuhn poker (Kuhn 1950), parameterised by alpha ∈ [0, 1/3]. */
 const ANALYTIC: Record<string, (alpha: number) => number> = {
@@ -28,7 +29,15 @@ export function TheoryView() {
   return (
     <div className="grid-2" style={{ alignItems: 'start' }}>
       <article className="prose">
-        <h2 style={{ marginTop: 0 }}>GTO とナッシュ均衡</h2>
+        <details className="guide" open>
+          <summary>3 行でいうと</summary>
+          <ul>
+            <li><Term id="gto">GTO</Term> は「相手がどんなに上手くても、長い目で見て負けない」戦略です。</li>
+            <li>コンピュータに自分同士で何百回も対戦させ、「あのときこうしていれば…」という後悔を減らしていくと、その戦略に近づきます（<Term id="cfr">CFR</Term>）。</li>
+            <li>右側では、答えが数式で分かっている小さなポーカー（<Term id="kuhn">Kuhn ポーカー</Term>）を実際に解いて、計算結果が正解と一致することを確かめられます。</li>
+          </ul>
+        </details>
+        <h2>GTO とナッシュ均衡</h2>
         <p>
           2人ゼロサムゲームでは、<strong>ナッシュ均衡戦略</strong>はどんな相手に対しても均衡値以上を保証します。
           ポーカーでいう「GTO」はこの戦略のこと。指標として使うのが <strong>exploitability</strong>（相手が最善応答したときに失う期待値）で、0 なら完全な均衡です。

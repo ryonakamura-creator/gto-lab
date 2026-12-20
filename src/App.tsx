@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { EquityView } from './ui/EquityView';
+import { GlossaryView } from './ui/GlossaryView';
 import { SolverView } from './ui/SolverView';
 import { TheoryView } from './ui/TheoryView';
 import { TrainerView } from './ui/TrainerView';
@@ -9,10 +10,12 @@ const TABS = [
   { id: 'trainer', label: 'トレーナー', view: TrainerView },
   { id: 'equity', label: 'エクイティ計算', view: EquityView },
   { id: 'theory', label: '理論と検証', view: TheoryView },
+  { id: 'glossary', label: '用語集', view: GlossaryView },
 ] as const;
 type TabId = (typeof TABS)[number]['id'];
 
-const fromHash = (): TabId => (TABS.find((t) => `#${t.id}` === location.hash)?.id ?? 'solver');
+/** Hash routes: "#trainer", or "#glossary/ev" to open a specific term. */
+const fromHash = (): TabId => TABS.find((t) => t.id === location.hash.slice(1).split('/')[0])?.id ?? 'solver';
 
 export function App() {
   const [tab, setTab] = useState<TabId>(fromHash);
@@ -21,6 +24,7 @@ export function App() {
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
+  useEffect(() => { if (tab !== 'glossary') window.scrollTo(0, 0); }, [tab]);
   const View = TABS.find((t) => t.id === tab)!.view;
   return (
     <div className="app">
