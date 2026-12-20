@@ -3,13 +3,13 @@ import { useMemo, useState } from 'react';
 interface Props {
   data: [number, number][];
   yLabel: string;
-  /** Format a y value for ticks and tooltips. */
+  /** 目盛りとツールチップ用に y の値を整形する。 */
   fmt?: (v: number) => string;
 }
 
 const W = 560, H = 220, M = { l: 56, r: 16, t: 12, b: 32 };
 
-/** Log-scale line chart of exploitability vs iterations, with a hover crosshair. */
+/** イテレーションごとの exploitability を対数軸で描く折れ線グラフ（ホバーで十字線を表示）。 */
 export function ConvergenceChart({ data, yLabel, fmt = (v) => v.toPrecision(2) }: Props) {
   const [hover, setHover] = useState<number | null>(null);
   const pts = data.filter(([, y]) => y > 0);

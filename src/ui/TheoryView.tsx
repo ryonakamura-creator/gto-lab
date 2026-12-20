@@ -5,7 +5,7 @@ import { solver } from '../workers/client';
 import { ConvergenceChart } from './ConvergenceChart';
 import { Term } from './Term';
 
-/** Analytic equilibrium of Kuhn poker (Kuhn 1950), parameterised by alpha ∈ [0, 1/3]. */
+/** Kuhn ポーカーの解析的な均衡（Kuhn 1950）。α ∈ [0, 1/3] でパラメータ化される。 */
 const ANALYTIC: Record<string, (alpha: number) => number> = {
   'J:': (a) => a, 'Q:': () => 0, 'K:': (a) => 3 * a,
   'J:pb': () => 0, 'Q:pb': (a) => a + 1 / 3, 'K:pb': () => 1,

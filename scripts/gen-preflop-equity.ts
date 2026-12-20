@@ -1,8 +1,8 @@
 /**
- * Precomputes the 169x169 preflop all-in equity matrix used by the push/fold
- * solver. For every pair of hand classes it samples (combo pair, board)
- * uniformly over all card-removal-consistent deals, so each entry is the true
- * class-vs-class equity up to Monte Carlo error (reported at the end).
+ * Push/Fold ソルバーで使う 169×169 のプリフロップ・オールインエクイティ行列を事前計算する。
+ * 手札クラスの各組について、カードが重ならない配り方全体から (コンボの組, ボード) を
+ * 一様にサンプリングするので、各要素はモンテカルロ誤差（最後に表示）の範囲で
+ * 真のクラス対クラスのエクイティになる。
  *
  *   npm run gen:equity -- [samplesPerPair=12000] [seed=2026]
  */
@@ -20,14 +20,14 @@ const t0 = Date.now();
 let maxSe = 0;
 
 for (let i = 0; i < NUM_CLASSES; i++) {
-  eq[i * NUM_CLASSES + i] = 0.5; // symmetric by construction
+  eq[i * NUM_CLASSES + i] = 0.5; // 同じクラス同士は対称なので 0.5
   for (let j = i + 1; j < NUM_CLASSES; j++) {
     const ci = CLASS_COMBOS[i], cj = CLASS_COMBOS[j];
     let sum = 0, n = 0;
     while (n < K) {
       const [a, b] = ci[(rng() * ci.length) | 0];
       const [c, d] = cj[(rng() * cj.length) | 0];
-      if (a === c || a === d || b === c || b === d) continue; // rejection keeps the deal uniform
+      if (a === c || a === d || b === c || b === d) continue; // 重なったら捨てて引き直す（配り方を一様に保つ）
       used.fill(0);
       used[a] = used[b] = used[c] = used[d] = 1;
       h1[0] = a; h1[1] = b; h2[0] = c; h2[1] = d;

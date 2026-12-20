@@ -1,4 +1,4 @@
-/** Spot-checks the precomputed matrix against exact enumeration for random class pairs. */
+/** ランダムなクラスの組について、事前計算した行列を全列挙の厳密値と照合する。 */
 import data from '../src/solver/preflop-equity.json';
 import { computeEquity } from '../src/engine/equity';
 import { CLASS_COMBOS, HAND_CLASSES } from '../src/engine/range';
@@ -11,7 +11,7 @@ for (let t = 0; t < Number(process.argv[2] ?? 6); t++) {
   let sum = 0, n = 0;
   for (const [a, b] of CLASS_COMBOS[i]) for (const [c, d] of CLASS_COMBOS[j]) {
     if (a === c || a === d || b === c || b === d) continue;
-    if (rng() > 8 / (CLASS_COMBOS[i].length * CLASS_COMBOS[j].length)) continue; // subsample combo pairs
+    if (rng() > 8 / (CLASS_COMBOS[i].length * CLASS_COMBOS[j].length)) continue; // コンボの組を間引いて調べる
     sum += computeEquity([{ kind: 'hand', cards: [a, b] }, { kind: 'hand', cards: [c, d] }]).equity[0];
     n++;
   }

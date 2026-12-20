@@ -1,9 +1,8 @@
 import type { GameNode } from './cfr';
 
 /**
- * Kuhn poker: 3-card deck (J, Q, K), 1-chip ante, one bet of 1 chip.
- * The game value for the first player is exactly -1/18 at equilibrium,
- * which makes it the standard sanity check for CFR implementations.
+ * Kuhn ポーカー: 3 枚のデッキ（J, Q, K）、アンティ 1 チップ、ベットは 1 チップを 1 回だけ。
+ * 均衡での先手のゲーム値はちょうど -1/18 で、CFR 実装の動作確認によく使われる。
  */
 const CARDS = ['J', 'Q', 'K'];
 

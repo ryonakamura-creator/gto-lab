@@ -1,12 +1,12 @@
 /**
- * Card representation.
+ * カードの表現。
  *
- * A card is an integer 0..51: `rank * 4 + suit`
+ * 1 枚のカードは 0..51 の整数で表す: `rank * 4 + suit`
  *   rank: 0 = '2' … 12 = 'A'
- *   suit: 0 = clubs, 1 = diamonds, 2 = hearts, 3 = spades
+ *   suit: 0 = クラブ, 1 = ダイヤ, 2 = ハート, 3 = スペード
  *
- * Integers (instead of objects) keep the hot loops in the evaluator and the
- * Monte Carlo sampler allocation-free.
+ * オブジェクトではなく整数にすることで、役判定やモンテカルロの
+ * ホットループでメモリ確保が起きないようにしている。
  */
 export type Card = number;
 
@@ -26,7 +26,7 @@ export function parseCard(s: string): Card {
   return makeCard(r, su);
 }
 
-/** Parses "AhKd", "Ah Kd" or "Ah,Kd" into cards; rejects duplicates. */
+/** "AhKd"・"Ah Kd"・"Ah,Kd" をカード配列に変換する。重複はエラー。 */
 export function parseCards(s: string): Card[] {
   const compact = s.replace(/[\s,]+/g, '');
   if (compact.length % 2 !== 0) throw new Error(`Invalid card list "${s}"`);
@@ -42,14 +42,14 @@ export function parseCards(s: string): Card[] {
 export const formatCard = (c: Card): string => RANKS[rankOf(c)] + SUITS[suitOf(c)];
 export const formatCards = (cs: readonly Card[]): string => cs.map(formatCard).join('');
 
-/** Index of an unordered pair of distinct cards in 0..1325. */
+/** 異なる 2 枚のカードの組（順不同）に 0..1325 の番号を振る表。 */
 const PAIR_INDEX = new Int16Array(52 * 52).fill(-1);
 export const COMBO_CARDS: ReadonlyArray<readonly [Card, Card]> = (() => {
   const list: [Card, Card][] = [];
   for (let a = 0; a < 52; a++)
     for (let b = a + 1; b < 52; b++) {
       PAIR_INDEX[a * 52 + b] = PAIR_INDEX[b * 52 + a] = list.length;
-      list.push([b, a]); // higher card first, for display
+      list.push([b, a]); // 表示用に強いカードを先にする
     }
   return list;
 })();

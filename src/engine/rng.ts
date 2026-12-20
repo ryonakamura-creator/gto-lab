@@ -1,4 +1,4 @@
-/** Small, fast, seedable PRNG (mulberry32). Deterministic seeds make Monte Carlo results reproducible in tests. */
+/** 小さく高速でシード指定できる乱数生成器（mulberry32）。シードを固定するとテストでモンテカルロの結果を再現できる。 */
 export type Rng = () => number;
 
 export function mulberry32(seed: number): Rng {

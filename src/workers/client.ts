@@ -7,7 +7,7 @@ import type { KuhnResult, SerializablePlayer, WorkerRequest, WorkerResponse } fr
 type Pending = { resolve: (v: never) => void; reject: (e: Error) => void; onProgress?: (it: number, v: number) => void };
 type DistributiveOmit<T, K extends keyof never> = T extends unknown ? Omit<T, K> : never;
 
-/** Promise-based RPC over a single Web Worker. */
+/** 1 つの Web Worker を Promise で呼び出す RPC。 */
 class SolverClient {
   private worker = new Worker(new URL('./solver.worker.ts', import.meta.url), { type: 'module' });
   private nextId = 1;
@@ -34,7 +34,7 @@ class SolverClient {
     });
   }
 
-  /** Solutions are memoised per (stack, ante): the trainer reuses them across hands. */
+  /** 解は (スタック, アンティ) ごとにメモ化し、トレーナーでハンドをまたいで再利用する。 */
   pushFold(params: PushFoldParams, onProgress?: Pending['onProgress']): Promise<PushFoldSolution> {
     const key = `${params.stack}|${params.ante ?? 0}|${params.iterations ?? 400}`;
     let p = this.cache.get(key);

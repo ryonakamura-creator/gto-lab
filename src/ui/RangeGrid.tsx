@@ -3,7 +3,7 @@ import { HAND_CLASSES } from '../engine/range';
 import { TipRow, useTooltip } from './Tooltip';
 
 interface Props {
-  /** Action frequency per class (0..1). */
+  /** クラスごとのアクション頻度（0..1）。 */
   values: ArrayLike<number>;
   actionLabel: string;
   highlight?: number;
@@ -12,8 +12,8 @@ interface Props {
 }
 
 /**
- * 13x13 strategy grid. Each cell's filled width is the action frequency, so
- * mixed strategies read as partial bars rather than as an ambiguous shade.
+ * 13×13 の戦略表。各マスの塗りの幅がアクションの頻度を表すので、
+ * 混合戦略が曖昧な色の濃淡ではなく、部分的なバーとして読める。
  */
 export function RangeGrid({ values, actionLabel, highlight, details, color = 'var(--series-1)' }: Props) {
   const { tip, show, hide } = useTooltip();

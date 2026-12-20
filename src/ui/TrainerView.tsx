@@ -12,9 +12,9 @@ interface Spot { cards: [Card, Card]; cls: number; stack: number; position: Posi
 interface Graded {
   spot: Spot;
   choice: 'aggr' | 'fold';
-  freq: number; // GTO frequency of the aggressive action
+  freq: number; // 攻撃的なアクション（オールイン/コール）の GTO 頻度
   evAggr: number; evFold: number;
-  evLoss: number; // bb lost vs the best action
+  evLoss: number; // 最善のアクションと比べて失った bb
   sol: PushFoldSolution;
 }
 interface Stats { hands: number; correct: number; evLoss: number }
@@ -40,7 +40,7 @@ export function TrainerView() {
   const [pending, setPending] = useState(false);
 
   useEffect(() => { localStorage.setItem(STORAGE_KEY, JSON.stringify(stats)); }, [stats]);
-  // Warm the cache so answers grade instantly.
+  // 回答をすぐ採点できるよう、先に解いてキャッシュしておく。
   useEffect(() => { void solver.pushFold({ stack: spot.stack, iterations: 400 }); }, [spot.stack]);
 
   const answer = useCallback(async (choice: 'aggr' | 'fold') => {
@@ -55,7 +55,7 @@ export function TrainerView() {
     const best = Math.max(evAggr, evFold);
     const evLoss = best - (choice === 'aggr' ? evAggr : evFold);
     setGraded({ spot, choice, freq, evAggr, evFold, evLoss, sol });
-    // Mixed spots: either action is "correct" (EV difference is ~0 at equilibrium).
+    // 混合戦略のスポットはどちらも正解（均衡では EV の差がほぼ 0）。
     const correct = evLoss < 0.005;
     setStats((s) => ({ hands: s.hands + 1, correct: s.correct + (correct ? 1 : 0), evLoss: s.evLoss + evLoss }));
   }, [graded, pending, spot]);

@@ -1,6 +1,6 @@
 /**
- * Beginner glossary. Each entry has a one-line `short` (used in hover tips)
- * and a longer `long` explanation (used on the glossary page).
+ * 初心者向けの用語集。各項目は 1 行の `short`（ホバー時の説明に使う）と、
+ * 詳しい `long`（用語集ページに使う）を持つ。
  */
 export interface Term {
   id: string;

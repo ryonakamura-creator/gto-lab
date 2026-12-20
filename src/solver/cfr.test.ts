@@ -12,7 +12,7 @@ describe('CFR+ on Kuhn poker', () => {
   it('finds 12 information sets', () => expect(solver.infosets.size).toBe(12));
 
   it('converges to a near-zero exploitability', () => {
-    expect(trace[trace.length - 1]).toBeLessThan(3e-3); // chips per hand, ante = 1
+    expect(trace[trace.length - 1]).toBeLessThan(3e-3); // 単位は 1 ハンドあたりのチップ（アンティ = 1）
     expect(trace[trace.length - 1]).toBeLessThan(trace[0]);
   });
 
@@ -22,14 +22,14 @@ describe('CFR+ on Kuhn poker', () => {
 
   it('matches the known equilibrium family', () => {
     const bet = (k: string) => sigma.get(k)![1];
-    const alpha = bet('J:'); // P1 bluffs J with alpha ∈ [0, 1/3]
+    const alpha = bet('J:'); // P1 は J で確率 α ∈ [0, 1/3] のブラフをする
     expect(alpha).toBeLessThanOrEqual(1 / 3 + 0.01);
-    expect(bet('K:')).toBeCloseTo(3 * alpha, 1); // and value-bets K with 3·alpha
-    expect(bet('Q:')).toBeLessThan(0.01); // never bets Q
-    expect(bet('K:b')).toBeCloseTo(1, 2); // P2 always calls with K
-    expect(bet('J:b')).toBeLessThan(0.01); // never calls with J
-    expect(bet('Q:p')).toBeLessThan(0.01); // P2 checks back Q
-    expect(bet('J:p')).toBeCloseTo(1 / 3, 1); // and bluffs J 1/3
+    expect(bet('K:')).toBeCloseTo(3 * alpha, 1); // K では 3α の確率でバリューベット
+    expect(bet('Q:')).toBeLessThan(0.01); // Q では決してベットしない
+    expect(bet('K:b')).toBeCloseTo(1, 2); // P2 は K なら必ずコール
+    expect(bet('J:b')).toBeLessThan(0.01); // J では決してコールしない
+    expect(bet('Q:p')).toBeLessThan(0.01); // P2 は Q ならチェックで返す
+    expect(bet('J:p')).toBeCloseTo(1 / 3, 1); // J では 1/3 の確率でブラフ
   });
 
   it('measures a non-zero exploitability for a bad strategy', () => {

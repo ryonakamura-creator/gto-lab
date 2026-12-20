@@ -7,7 +7,7 @@ export interface KuhnResult {
   trace: [number, number][];
   ms: number;
   value: number;
-  /** [infoset, probability of bet/call] */
+  /** [情報集合, ベット/コールの確率] */
   strategy: [string, number][];
 }
 

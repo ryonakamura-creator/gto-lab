@@ -3,23 +3,23 @@ import { evaluate } from './evaluator';
 import { mulberry32, randomSeed, type Rng } from './rng';
 import type { Range } from './range';
 
-/** A player is either a fixed hand or a weighted range. */
+/** プレイヤーは「確定した手札」か「重み付きレンジ」のどちらか。 */
 export type PlayerInput = { kind: 'hand'; cards: [Card, Card] } | { kind: 'range'; range: Range };
 
 export interface EquityResult {
-  equity: number[]; // share of the pot won on average (ties split)
+  equity: number[]; // 平均して獲得するポットの割合（引き分けは等分）
   win: number[];
   tie: number[];
   samples: number;
   exact: boolean;
-  /** Standard error of the first player's equity (0 when exact). */
+  /** 1 人目のエクイティの標準誤差（厳密計算なら 0）。 */
   stdError: number;
 }
 
 export interface EquityOptions {
   iterations?: number;
   seed?: number;
-  /** Enumerate every board when the total work is below this many showdowns. */
+  /** ショーダウンの総数がこの値以下なら、全ボードを列挙して厳密に計算する。 */
   exhaustiveLimit?: number;
 }
 
@@ -30,10 +30,10 @@ const binom = (n: number, k: number): number => {
 };
 
 /**
- * Computes all-in equity for 2–9 players with an optional partial board.
- * Fixed hands with a small enough remaining tree are enumerated exactly;
- * otherwise a seeded Monte Carlo simulation samples hands from the ranges
- * (respecting card removal) and the remaining board.
+ * 2〜9 人のオールイン時のエクイティを計算する（途中までのボード指定も可）。
+ * 全員の手札が確定していて残りの組み合わせが十分少なければ全列挙で厳密に、
+ * そうでなければシード付きモンテカルロで、レンジからの手札（カード除去を考慮）と
+ * 残りのボードをサンプリングする。
  */
 export function computeEquity(players: PlayerInput[], board: Card[] = [], opts: EquityOptions = {}): EquityResult {
   const n = players.length;
@@ -105,7 +105,7 @@ function enumerate(hands: [Card, Card][], board: Card[], used: Uint8Array): Equi
   };
 }
 
-/** Cumulative weight table for O(log n) weighted sampling from a range. */
+/** レンジから O(log n) で重み付きサンプリングするための累積重みテーブル。 */
 function buildSampler(range: Range) {
   const idx: number[] = [], cum: number[] = [];
   let acc = 0;

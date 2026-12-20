@@ -16,7 +16,7 @@ describe('computeEquity', () => {
   it('enumerates the river exactly', () => {
     const r = computeEquity([hand('AhAd'), hand('KcKd')], parseCards('Ks7h2c9d'));
     expect(r.samples).toBe(44);
-    expect(r.equity[0]).toBeCloseTo(2 / 44, 10); // only the two remaining aces win
+    expect(r.equity[0]).toBeCloseTo(2 / 44, 10); // 残り 2 枚のエースが落ちたときだけ勝つ
   });
 
   it('agrees between Monte Carlo and enumeration within 4 standard errors', () => {
@@ -27,7 +27,7 @@ describe('computeEquity', () => {
 
   it('handles ranges with card removal', () => {
     const r = computeEquity([hand('AsAh'), { kind: 'range', range: parseRange('AA') }], [], { iterations: 20_000, seed: 1 });
-    expect(r.tie[0]).toBeGreaterThan(0.9); // only AdAc is possible for villain
+    expect(r.tie[0]).toBeGreaterThan(0.9); // 相手が持てる AA は AdAc の 1 通りだけ
   });
 
   it('supports multiway pots', () => {

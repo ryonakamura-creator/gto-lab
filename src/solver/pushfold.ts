@@ -2,23 +2,21 @@ import data from './preflop-equity.json';
 import { CLASS_COMBOS, NUM_CLASSES } from '../engine/range';
 
 /**
- * Heads-up push/fold Nash equilibrium.
+ * ヘッズアップ Push/Fold のナッシュ均衡。
  *
- * Small blind either shoves all-in or folds; big blind calls or folds. Each
- * player's information set is their hand class (169 per player), chance deals
- * class pairs with probability proportional to the number of card-removal-
- * consistent combo pairs, and showdowns use the precomputed equity matrix.
+ * SB はオールインかフォールド、BB はコールかフォールドを選ぶ。各プレイヤーの
+ * 情報集合は手札クラス（各 169 個）。偶然手番は、カードが重ならないコンボの組の数に
+ * 比例した確率でクラスの組を配り、ショーダウンは事前計算したエクイティ行列を使う。
  *
- * The game is tiny in tree size but has 169x169 chance outcomes, so instead of
- * walking a tree we run CFR on the matrix form directly: every iteration is
- * two dense 169x169 passes. We use Discounted CFR (α=1.5, β=0, γ=2), which
- * converges to well below 0.01 mbb/hand exploitability in a few hundred
- * iterations, and we compute exploitability exactly via best responses.
+ * ゲーム木自体はとても小さいが、偶然手番の結果が 169×169 通りあるため、木を辿らずに
+ * 行列形式のまま CFR を回す。1 イテレーションは 169×169 の密な計算 2 回になる。
+ * 割引 CFR（α=1.5, β=0, γ=2）を使うと数百イテレーションで exploitability が
+ * 0.01 mbb/hand を大きく下回り、その値はベストレスポンスで厳密に計算する。
  */
 export const N = NUM_CLASSES;
 export const EQUITY = Float64Array.from(data.equity, (x) => x / 10000);
 
-/** W[i*N+j] = number of disjoint combo pairs (class i for SB, class j for BB). */
+/** W[i*N+j] = カードが重ならないコンボの組の数（SB がクラス i、BB がクラス j）。 */
 export const WEIGHTS: Float64Array = (() => {
   const w = new Float64Array(N * N);
   for (let i = 0; i < N; i++)
@@ -32,46 +30,46 @@ export const WEIGHTS: Float64Array = (() => {
 const TOTAL_WEIGHT = WEIGHTS.reduce((a, b) => a + b, 0);
 
 export interface PushFoldParams {
-  /** Effective stack in big blinds, before posting blinds/antes. */
+  /** 有効スタック（BB 単位、ブラインドとアンティを払う前）。 */
   stack: number;
-  /** Ante per player in big blinds (0 for none). */
+  /** 1 人あたりのアンティ（BB 単位、なしなら 0）。 */
   ante?: number;
   iterations?: number;
 }
 
 export interface PushFoldSolution {
   params: Required<PushFoldParams>;
-  /** Probability SB shoves each class. */
+  /** SB が各クラスでオールインする確率。 */
   push: Float64Array;
-  /** Probability BB calls a shove with each class. */
+  /** BB が各クラスでオールインにコールする確率。 */
   call: Float64Array;
-  /** EV (in BB, relative to the start of the hand) of each SB action per class, vs the equilibrium BB. */
+  /** 均衡の BB に対する、SB の各アクションのクラス別 EV（BB 単位、ハンド開始時からの増減）。 */
   evPush: Float64Array;
   evFold: Float64Array;
-  /** EV of each BB action per class, facing the equilibrium shoving range. */
+  /** 均衡のオールイン範囲に直面したときの、BB の各アクションのクラス別 EV。 */
   evCall: Float64Array;
   evBbFold: Float64Array;
-  /** SB's equilibrium EV per hand (BB). */
+  /** 均衡での SB の 1 ハンドあたり EV（BB 単位）。 */
   gameValue: number;
-  /** Exploitability in milli-big-blinds per hand. */
+  /** exploitability（1 ハンドあたり mbb）。 */
   exploitabilityMbb: number;
-  /** [iteration, exploitability mbb/hand] samples for the convergence chart. */
+  /** 収束グラフ用の [イテレーション, exploitability（mbb/hand）] の記録。 */
   trace: [number, number][];
   iterations: number;
   ms: number;
 }
 
-/** Payoffs to SB, in BB, relative to the start of the hand. */
+/** SB の利得（BB 単位、ハンド開始時からの増減）。 */
 function payoffs(stack: number, ante: number) {
   return {
     sbFold: -(0.5 + ante),
     bbFold: 1 + ante,
-    /** SB's result of a called shove with equity e. */
+    /** エクイティ e でオールインがコールされたときの SB の結果。 */
     showdown: (e: number) => 2 * stack * e - stack,
   };
 }
 
-/** Per-class action values for SB given BB's call strategy (counterfactual, unnormalised). */
+/** BB のコール戦略を固定したときの、SB のクラス別アクション価値（反実仮想値、未正規化）。 */
 function sbValues(call: Float64Array, stack: number, ante: number, outPush: Float64Array, outFold: Float64Array) {
   const { sbFold, bbFold } = payoffs(stack, ante);
   for (let i = 0; i < N; i++) {
@@ -89,7 +87,7 @@ function sbValues(call: Float64Array, stack: number, ante: number, outPush: Floa
   }
 }
 
-/** Per-class action values for BB (from BB's perspective) given SB's push strategy. */
+/** SB のオールイン戦略を固定したときの、BB のクラス別アクション価値（BB 視点）。 */
 function bbValues(push: Float64Array, stack: number, ante: number, outCall: Float64Array, outFold: Float64Array) {
   const { bbFold } = payoffs(stack, ante);
   outCall.fill(0);
@@ -115,14 +113,14 @@ function gameValueOf(push: Float64Array, call: Float64Array, stack: number, ante
   return v / TOTAL_WEIGHT;
 }
 
-/** Exact exploitability (mbb/hand): mean gain of each player's best response. */
+/** 厳密な exploitability（mbb/hand）: 各プレイヤーのベストレスポンスの利得の平均。 */
 export function exploitabilityMbb(push: Float64Array, call: Float64Array, stack: number, ante = 0): number {
   const a = new Float64Array(N), b = new Float64Array(N);
   sbValues(call, stack, ante, a, b);
   let brSb = 0;
   for (let i = 0; i < N; i++) brSb += Math.max(a[i], b[i]);
   bbValues(push, stack, ante, a, b);
-  // BB's value includes hands where SB folds: BB then wins SB's blind+ante.
+  // BB の価値には SB がフォールドしたハンドも含まれる（BB は SB のブラインドとアンティを得る）。
   let brBb = 0;
   const { sbFold } = payoffs(stack, ante);
   for (let j = 0; j < N; j++) brBb += Math.max(a[j], b[j]);
@@ -137,7 +135,7 @@ export function exploitabilityMbb(push: Float64Array, call: Float64Array, stack:
 export function solvePushFold(params: PushFoldParams, onProgress?: (it: number, mbb: number) => void): PushFoldSolution {
   const t0 = performance.now();
   const stack = params.stack, ante = params.ante ?? 0, iterations = params.iterations ?? 400;
-  const rSb = new Float64Array(N), rBb = new Float64Array(N); // regret(push) - regret(fold) is not enough with discounting, so keep both
+  const rSb = new Float64Array(N), rBb = new Float64Array(N); // 割引があると後悔の差分だけでは足りないので、両アクションの後悔を別々に持つ
   const rSbF = new Float64Array(N), rBbF = new Float64Array(N);
   const sumPush = new Float64Array(N), sumCall = new Float64Array(N);
   const push = new Float64Array(N).fill(0.5), call = new Float64Array(N).fill(0.5);
@@ -155,7 +153,7 @@ export function solvePushFold(params: PushFoldParams, onProgress?: (it: number, 
     const pos = t ** 1.5 / (t ** 1.5 + 1), avgDiscount = (t / (t + 1)) ** 2;
     const disc = (r: number) => r * (r > 0 ? pos : 0.5);
 
-    // SB update against the current BB strategy.
+    // 現在の BB 戦略に対して SB を更新する。
     sbValues(call, stack, ante, va, vb);
     for (let i = 0; i < N; i++) {
       const v = push[i] * va[i] + (1 - push[i]) * vb[i];
@@ -163,7 +161,7 @@ export function solvePushFold(params: PushFoldParams, onProgress?: (it: number, 
       rSbF[i] = disc(rSbF[i] + vb[i] - v);
       push[i] = rm(rSb[i], rSbF[i]);
     }
-    // BB update against the freshly updated SB strategy (alternating updates).
+    // 更新したばかりの SB 戦略に対して BB を更新する（交互更新）。
     bbValues(push, stack, ante, va, vb);
     for (let j = 0; j < N; j++) {
       const v = call[j] * va[j] + (1 - call[j]) * vb[j];
@@ -185,7 +183,7 @@ export function solvePushFold(params: PushFoldParams, onProgress?: (it: number, 
   }
 
   const P = avg(sumPush, wsum), C = avg(sumCall, wsum);
-  // Snap numerical dust so the chart shows clean pure strategies.
+  // 表が純粋戦略としてきれいに見えるよう、ごく小さな数値誤差を丸める。
   for (let k = 0; k < N; k++) {
     if (P[k] < 1e-4) P[k] = 0; else if (P[k] > 1 - 1e-4) P[k] = 1;
     if (C[k] < 1e-4) C[k] = 0; else if (C[k] > 1 - 1e-4) C[k] = 1;
@@ -198,7 +196,7 @@ export function solvePushFold(params: PushFoldParams, onProgress?: (it: number, 
     let wi = 0, wj = 0;
     for (let m = 0; m < N; m++) { wi += WEIGHTS[k * N + m]; wj += WEIGHTS[m * N + k] * P[m]; }
     evPush[k] /= wi; evFold[k] /= wi;
-    // BB values conditional on facing a shove; BB's result relative to hand start.
+    // BB の価値はオールインに直面した場合の条件付き。ハンド開始時からの増減で表す。
     evCall[k] = wj > 0 ? evCall[k] / wj : 0;
     evBbFold[k] = -(1 + ante);
   }

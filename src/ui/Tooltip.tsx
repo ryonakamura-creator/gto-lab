@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react';
 
 export interface TipState { x: number; y: number; content: ReactNode }
 
-/** Cursor-following tooltip, flipped to stay inside the viewport. */
+/** カーソルに追従するツールチップ。画面からはみ出さないよう位置を反転する。 */
 export function useTooltip() {
   const [tip, setTip] = useState<TipState | null>(null);
   const node = tip ? (

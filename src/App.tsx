@@ -14,7 +14,7 @@ const TABS = [
 ] as const;
 type TabId = (typeof TABS)[number]['id'];
 
-/** Hash routes: "#trainer", or "#glossary/ev" to open a specific term. */
+/** URL のハッシュでタブを切り替える。"#trainer" や、用語を直接開く "#glossary/ev" など。 */
 const fromHash = (): TabId => TABS.find((t) => t.id === location.hash.slice(1).split('/')[0])?.id ?? 'solver';
 
 export function App() {

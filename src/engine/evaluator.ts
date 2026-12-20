@@ -1,16 +1,15 @@
 import type { Card } from './cards';
 
 /**
- * Hand evaluator for 5–7 cards.
+ * 5〜7 枚の役判定。
  *
- * Returns a strength score where a larger number is a stronger hand:
- *   score = category << 20 | k1 << 16 | k2 << 12 | k3 << 8 | k4 << 4 | k5
- * Kickers are ranks (0..12) in significance order, so plain integer comparison
- * orders hands correctly, including ties.
+ * 強さを表すスコアを返す（大きいほど強い）:
+ *   score = 役の種類 << 20 | k1 << 16 | k2 << 12 | k3 << 8 | k4 << 4 | k5
+ * キッカーは重要な順に並べたランク（0..12）なので、整数の大小比較だけで
+ * 引き分けも含めて正しく強さを比べられる。
  *
- * The evaluator works on bit masks (one 13-bit rank mask per suit) and a rank
- * histogram, with a precomputed straight table, so evaluation is a handful of
- * table lookups and bit operations with no allocations.
+ * スートごとの 13bit ランクマスク、ランクごとの枚数、事前計算したストレート表を使うので、
+ * 判定は数回の表引きとビット演算だけで済み、メモリ確保も発生しない。
  */
 export const enum Category {
   HighCard = 0,
@@ -29,9 +28,9 @@ export const CATEGORY_NAMES = [
   'Flush', 'Full house', 'Four of a kind', 'Straight flush',
 ] as const;
 
-/** STRAIGHT_HIGH[mask] = rank of the top card of the best straight in the mask, or -1. */
+/** STRAIGHT_HIGH[mask] = マスク内で最強のストレートの一番上のランク。なければ -1。 */
 const STRAIGHT_HIGH = new Int8Array(8192);
-/** Highest set bit of a 13-bit mask. */
+/** 13bit マスクで立っている最上位ビット。 */
 const HIGH_BIT = new Int8Array(8192);
 for (let m = 0; m < 8192; m++) {
   let s = -1;
@@ -39,12 +38,12 @@ for (let m = 0; m < 8192; m++) {
     const run = 0b11111 << (top - 4);
     if ((m & run) === run) { s = top; break; }
   }
-  if (s < 0 && (m & 0b1000000001111) === 0b1000000001111) s = 3; // wheel A-2-3-4-5
+  if (s < 0 && (m & 0b1000000001111) === 0b1000000001111) s = 3; // ホイール（A-2-3-4-5）
   STRAIGHT_HIGH[m] = s;
   HIGH_BIT[m] = m === 0 ? -1 : 31 - Math.clz32(m);
 }
 
-/** Top `n` ranks of a mask, packed as kickers (4 bits each). */
+/** マスクの上位 `n` ランクを、キッカーとして 4bit ずつ詰めて返す。 */
 function topKickers(mask: number, n: number): number {
   let out = 0;
   for (let i = 0; i < n; i++) {
@@ -74,7 +73,7 @@ export function evaluate(cards: ArrayLike<Card>, n = cards.length): number {
     rankMask |= 1 << r;
   }
 
-  // Flush / straight flush (with ≤7 cards at most one suit can have 5+).
+  // フラッシュ / ストレートフラッシュ（7 枚以下なら 5 枚以上そろうスートは最大 1 つ）。
   for (let s = 0; s < 4; s++) {
     if (suitCount[s] >= 5) {
       const sf = STRAIGHT_HIGH[suitMask[s]];

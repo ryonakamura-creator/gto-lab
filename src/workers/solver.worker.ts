@@ -6,8 +6,8 @@ import { solvePushFold } from '../solver/pushfold';
 import type { WorkerRequest, WorkerResponse } from './protocol';
 
 /**
- * All heavy computation runs here so the UI thread never blocks:
- * the solver streams progress messages, then posts the final result.
+ * 重い計算はすべてここで実行し、UI スレッドを止めない。
+ * ソルバーは進捗を逐次送り、最後に結果を送る。
  */
 const post = (m: WorkerResponse) => (self as DedicatedWorkerGlobalScope).postMessage(m);
 

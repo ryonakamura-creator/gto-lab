@@ -30,7 +30,7 @@ export function SolverView() {
       setBusy(false);
     }
   };
-  // Solve once on load so the page is never empty.
+  // ページが空にならないよう、表示時に一度解いておく。
   useEffect(() => { void run(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const sbText = useMemo(() => (sol ? formatClassRange(sol.push) : ''), [sol]);

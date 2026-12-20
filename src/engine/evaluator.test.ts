@@ -18,7 +18,7 @@ describe('evaluate', () => {
 
   it('orders hands correctly', () => {
     expect(ev('AsKsQsJsTs')).toBeGreaterThan(ev('KsQsJsTs9s'));
-    expect(ev('5s4s3s2sAs')).toBeLessThan(ev('6s5s4s3s2s')); // steel wheel is the lowest SF
+    expect(ev('5s4s3s2sAs')).toBeLessThan(ev('6s5s4s3s2s')); // A-5 のストレートフラッシュが最弱
     expect(ev('AhAdAcAsKd')).toBeGreaterThan(ev('KhKdKcKsAd'));
     expect(ev('5d4c3h2sAc')).toBeLessThan(ev('6d5c4h3s2c'));
     expect(ev('AhAd8c8s2d')).toBeGreaterThan(ev('AhAd7c7sKd'));
@@ -29,8 +29,8 @@ describe('evaluate', () => {
     expect(categoryOf(ev('AhKh2h3h4h5d9c'))).toBe(Category.Flush);
     expect(categoryOf(ev('5h4h2h3hAh9d9c'))).toBe(Category.StraightFlush);
     expect(categoryOf(ev('KhKdKc7s7d7h2c'))).toBe(Category.FullHouse);
-    expect(ev('KhKdKc7s7d7h2c')).toBe(ev('KhKdKc7s7dAh2c')); // trips+trips = same full house
-    expect(ev('AhAd2c2s3d3hKc')).toBe(ev('AhAd3c3s2d5hKc')); // third pair is irrelevant
+    expect(ev('KhKdKc7s7d7h2c')).toBe(ev('KhKdKc7s7dAh2c')); // スリーカード 2 組でも同じフルハウス
+    expect(ev('AhAd2c2s3d3hKc')).toBe(ev('AhAd3c3s2d5hKc')); // 3 組目のペアは役に関係しない
     expect(ev('9h8d7c6s5d4h2c')).toBe(ev('9h8d7c6s5dJh2c'));
   });
 

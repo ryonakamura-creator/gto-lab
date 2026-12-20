@@ -1,22 +1,22 @@
 import { COMBO_CARDS, NUM_COMBOS, RANKS, comboIndex, makeCard, parseCards, type Card } from './cards';
 
 /**
- * The 169 strategically distinct starting hands, laid out as the familiar
- * 13x13 grid (ranks descending A..2): the diagonal holds pairs, cells above it
- * suited hands and cells below it offsuit hands. Class index = row * 13 + col.
+ * 戦略上区別される 169 種類のスターティングハンドを、おなじみの 13×13 の表
+ * （ランクは A..2 の降順）に並べる。対角線がペア、その右上がスーテッド、
+ * 左下がオフスート。クラス番号 = 行 * 13 + 列。
  */
 export const NUM_CLASSES = 169;
-const GRID_RANKS = [...RANKS].reverse().join(''); // 'AKQJT98765432'
+const GRID_RANKS = [...RANKS].reverse().join(''); // 'AKQJT98765432'（表の並び順）
 
 export interface HandClass {
   index: number;
   row: number;
   col: number;
-  label: string; // e.g. 'AKs', 'QQ', 'T9o'
-  hi: number; // rank 0..12
+  label: string; // 例: 'AKs', 'QQ', 'T9o'
+  hi: number; // ランク 0..12
   lo: number;
   kind: 'pair' | 'suited' | 'offsuit';
-  combos: number; // 6, 4 or 12
+  combos: number; // 6・4・12 通りのいずれか
 }
 
 export const HAND_CLASSES: readonly HandClass[] = (() => {
@@ -35,7 +35,7 @@ export const HAND_CLASSES: readonly HandClass[] = (() => {
 const LABEL_TO_CLASS = new Map(HAND_CLASSES.map((h) => [h.label, h.index]));
 export const classByLabel = (label: string): number | undefined => LABEL_TO_CLASS.get(label);
 
-/** Concrete card pairs for each class. */
+/** 各クラスに属する具体的なカードの組。 */
 export const CLASS_COMBOS: ReadonlyArray<ReadonlyArray<readonly [Card, Card]>> = HAND_CLASSES.map((h) => {
   const list: [Card, Card][] = [];
   for (let s1 = 0; s1 < 4; s1++)
@@ -48,7 +48,7 @@ export const CLASS_COMBOS: ReadonlyArray<ReadonlyArray<readonly [Card, Card]>> =
   return list;
 });
 
-/** Class of each of the 1326 combos. */
+/** 1326 通りの各コンボがどのクラスに属するか。 */
 export const COMBO_CLASS: Int16Array = (() => {
   const out = new Int16Array(NUM_COMBOS);
   CLASS_COMBOS.forEach((list, cls) => list.forEach(([a, b]) => (out[comboIndex(a, b)] = cls)));
@@ -60,8 +60,8 @@ export function classOfCards(a: Card, b: Card): number {
 }
 
 /**
- * A range is a weight (0..1) per combo. Using combos rather than classes lets
- * ranges express specific suits ("AhKh") and makes card removal exact.
+ * レンジはコンボごとの重み（0..1）で表す。クラスではなくコンボ単位にすることで、
+ * 特定のスート（"AhKh"）を表現でき、カード除去も正確に扱える。
  */
 export type Range = Float32Array;
 export const emptyRange = (): Range => new Float32Array(NUM_COMBOS);
@@ -90,9 +90,9 @@ function classesFor(hi: number, lo: number, suffix: string): number[] {
 const TOKEN = /^([2-9TJQKA])([2-9TJQKA])([so]?)(\+)?(?:-([2-9TJQKA])([2-9TJQKA])([so]?))?$/;
 
 /**
- * Parses standard range notation, e.g.
+ * 一般的なレンジ表記を解析する。例:
  *   "TT+, AQs+, KJo, A5s-A2s, 22-55, AhKh, QQ:0.5, 76s"
- * Tokens may carry a weight suffix ":0.5" for mixed strategies.
+ * 混合戦略用に、各要素の末尾へ ":0.5" のような重みを付けられる。
  */
 export function parseRange(text: string): Range {
   const range = emptyRange();
@@ -106,7 +106,7 @@ export function parseRange(text: string): Range {
       range[comboIndex(a, b)] = weight;
       continue;
     }
-    // Ranks are case-insensitive; 's'/'o' are never ranks, so they can be lowercased safely.
+    // ランクは大文字小文字を区別しない。's'/'o' はランクに使われないので小文字にしても安全。
     const norm = [...body].map((ch) => (/[so]/i.test(ch) ? ch.toLowerCase() : ch.toUpperCase())).join('');
     const m = TOKEN.exec(norm);
     if (!m) throw new Error(`Cannot parse range token "${raw}"`);
@@ -115,7 +115,7 @@ export function parseRange(text: string): Range {
     const suffix = m[3];
     const classes: number[] = [];
     if (m[4]) {
-      // "+": pairs go up to AA, others raise the kicker up to one below the top card.
+      // "+": ペアは AA まで、それ以外はキッカーを上のカードの 1 つ下まで上げる。
       if (hi === lo) for (let r = hi; r <= 12; r++) classes.push(...classesFor(r, r, ''));
       else for (let k = lo; k < hi; k++) classes.push(...classesFor(hi, k, suffix));
     } else if (m[5]) {
@@ -136,11 +136,11 @@ export function parseRange(text: string): Range {
   return range;
 }
 
-/** Compact range string from per-class weights (classes with weight ≥ threshold). */
+/** クラスごとの重みから短いレンジ表記を作る（重みが threshold 以上のクラスを含める）。 */
 export function formatClassRange(weights: ArrayLike<number>, threshold = 0.5): string {
   const inR = (h: HandClass) => weights[h.index] >= threshold;
   const parts: string[] = [];
-  // Pairs: group consecutive runs.
+  // ペア: 連続している部分をまとめる。
   const pairs = HAND_CLASSES.filter((h) => h.kind === 'pair').sort((a, b) => b.hi - a.hi);
   let i = 0;
   while (i < pairs.length) {

@@ -6,7 +6,7 @@ const c = (l: string) => classByLabel(l)!;
 
 describe('push/fold Nash solver', () => {
   it('counts card-removal-consistent combo pairs (AA vs AA = 6, AKs vs AKs = 12)', () => {
-    expect(WEIGHTS[c('AA') * 169 + c('AA')]).toBe(1 * 6); // remaining two aces: one combo per SB combo
+    expect(WEIGHTS[c('AA') * 169 + c('AA')]).toBe(1 * 6); // 残りのエースは 2 枚なので、SB の各コンボにつき 1 通り
     expect(WEIGHTS[c('AKs') * 169 + c('AKs')]).toBe(4 * 3);
     expect(WEIGHTS.reduce((a, b) => a + b, 0)).toBe(1326 * 1225);
   });
@@ -19,10 +19,10 @@ describe('push/fold Nash solver', () => {
   });
 
   it('matches the well-known 10bb equilibrium (Sklansky-Chubukov era charts)', () => {
-    // SB shoves very wide at 10bb and always shoves premium/medium hands.
+    // 10bb の SB はかなり広くオールインし、強い〜中程度の手は必ずオールインする。
     for (const h of ['AA', '22', 'A2o', 'K2s', 'Q9o', 'J8s', '76s']) expect(sol.push[c(h)]).toBe(1);
     expect(sol.push[c('72o')]).toBe(0);
-    // BB calls tighter than SB shoves.
+    // BB のコール範囲は SB のオールイン範囲より狭い。
     for (const h of ['AA', '22', 'A2o', 'KTo']) expect(sol.call[c(h)]).toBe(1);
     for (const h of ['72o', 'J4o', '65s']) expect(sol.call[c(h)]).toBe(0);
     const share = (s: Float64Array) => Array.from(s).reduce((acc, p, k) => acc + p * [6, 4, 12][k % 14 === 0 ? 0 : (k % 13) > Math.floor(k / 13) ? 1 : 2], 0) / 1326;

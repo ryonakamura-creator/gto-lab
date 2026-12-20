@@ -3,8 +3,8 @@ import { TERM_BY_ID } from './glossary';
 import { useTooltip } from './Tooltip';
 
 /**
- * Inline glossary term: dotted underline, a hover/focus tip with the short
- * definition, and a click-through to the full glossary entry.
+ * 文中の用語リンク。点線の下線を付け、ホバー/フォーカスで短い説明を表示し、
+ * クリックで用語集の該当項目へ移動する。
  */
 export function Term({ id, children }: { id: string; children?: ReactNode }) {
   const t = TERM_BY_ID.get(id);

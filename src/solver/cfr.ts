@@ -1,16 +1,16 @@
 /**
- * Generic CFR+ for two-player zero-sum extensive-form games with an explicit
- * game tree, plus an exact best-response / exploitability computation.
+ * 明示的なゲーム木で表した 2 人ゼロサム展開形ゲーム向けの汎用 CFR+ と、
+ * 厳密なベストレスポンス / exploitability の計算。
  *
- * Used for small reference games (Kuhn poker) whose Nash equilibria are known
- * analytically, which lets the test suite verify the algorithm itself.
+ * ナッシュ均衡が解析的に分かっている小さなゲーム（Kuhn ポーカー）に使い、
+ * テストでアルゴリズム自体の正しさを検証できるようにしている。
  *
- * References:
+ * 参考文献:
  *   Zinkevich et al., "Regret Minimization in Games with Incomplete Information" (NeurIPS 2007)
  *   Tammelin, "Solving Large Imperfect Information Games Using CFR+" (2014)
  */
 export type GameNode =
-  | { type: 'terminal'; utility: number } // payoff to player 0
+  | { type: 'terminal'; utility: number } // プレイヤー 0 の利得
   | { type: 'chance'; outcomes: { prob: number; node: GameNode }[] }
   | { type: 'decision'; player: 0 | 1; infoset: string; actions: string[]; children: GameNode[] };
 
@@ -25,8 +25,8 @@ interface InfoSet {
 export type Strategy = Map<string, Float64Array>;
 
 /**
- * 'cfr+' : regret matching+ with linear averaging (Tammelin 2014)
- * 'dcfr' : Discounted CFR, α=1.5 β=0 γ=2 (Brown & Sandholm, AAAI 2019)
+ * 'cfr+' : Regret Matching+ と線形平均（Tammelin 2014）
+ * 'dcfr' : 割引 CFR、α=1.5 β=0 γ=2（Brown & Sandholm, AAAI 2019）
  */
 export type CfrVariant = 'cfr+' | 'dcfr';
 
@@ -48,7 +48,7 @@ export class CfrPlusSolver {
     visit(root);
   }
 
-  /** Regret matching: play actions in proportion to positive cumulative regret. */
+  /** Regret Matching: 正の累積後悔に比例した確率で各アクションを選ぶ。 */
   private current(is: InfoSet): Float64Array {
     const k = is.actions.length;
     const s = new Float64Array(k);
@@ -83,7 +83,7 @@ export class CfrPlusSolver {
     if (this.variant === 'cfr+') {
       for (let a = 0; a < k; a++) {
         is.regret[a] = Math.max(0, is.regret[a] + reachOpp * (va[a] - v));
-        is.strategySum[a] += t * reachP * sigma[a]; // linear averaging
+        is.strategySum[a] += t * reachP * sigma[a]; // 線形平均
       }
     } else {
       const pos = t ** 1.5 / (t ** 1.5 + 1), avg = (t / (t + 1)) ** 2;
@@ -96,7 +96,7 @@ export class CfrPlusSolver {
     return v;
   }
 
-  /** One CFR+ iteration with alternating updates. */
+  /** 交互更新で CFR を 1 イテレーション進める。 */
   step(): void {
     this.iteration++;
     this.cfr(this.root, 0, 1, 1);
@@ -120,7 +120,7 @@ export class CfrPlusSolver {
   }
 }
 
-/** Expected utility to player 0 when both players follow `strategy`. */
+/** 両者が `strategy` に従ったときの、プレイヤー 0 の期待利得。 */
 export function expectedValue(node: GameNode, strategy: Strategy): number {
   if (node.type === 'terminal') return node.utility;
   if (node.type === 'chance') return node.outcomes.reduce((v, o) => v + o.prob * expectedValue(o.node, strategy), 0);
@@ -129,13 +129,13 @@ export function expectedValue(node: GameNode, strategy: Strategy): number {
 }
 
 /**
- * Value player `p` achieves by best-responding to the opponent's fixed strategy.
+ * 相手の戦略を固定したとき、プレイヤー `p` がベストレスポンスで得られる価値。
  *
- * In a perfect-recall game, any infoset of p that is reachable after infoset I
- * has strictly more of p's own actions on its path, so deciding infosets in
- * descending order of "own actions taken" guarantees each decision sees its
- * future choices already fixed. Each infoset picks the action maximising the
- * opponent- and chance-reach-weighted value summed over all its histories.
+ * 完全記憶ゲームでは、情報集合 I の後に到達しうる p の情報集合は、経路上の
+ * p 自身の行動数が必ず I より多い。そこで「自分の行動数」の降順に情報集合を
+ * 決めていけば、各決定の時点で後続の選択はすべて確定済みになる。各情報集合は、
+ * 属する全履歴について相手と偶然手番の到達確率で重み付けした価値の合計が
+ * 最大になるアクションを選ぶ。
  */
 export function bestResponseValue(root: GameNode, strategy: Strategy, p: 0 | 1): number {
   const members = new Map<string, { node: GameNode & { type: 'decision' }; reach: number }[]>();
@@ -180,7 +180,7 @@ export function bestResponseValue(root: GameNode, strategy: Strategy, p: 0 | 1):
   return value(root);
 }
 
-/** Average gain of a best-responding opponent; 0 exactly at a Nash equilibrium. */
+/** ベストレスポンスする相手が得る利得の平均。ナッシュ均衡でちょうど 0 になる。 */
 export function exploitability(root: GameNode, strategy: Strategy): number {
   return (bestResponseValue(root, strategy, 0) + bestResponseValue(root, strategy, 1)) / 2;
 }
