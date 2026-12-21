@@ -80,7 +80,7 @@ export function strength(hole: readonly [Card, Card], board: readonly Card[], sa
 const sigmoid = (x: number) => 1 / (1 + Math.exp(-x));
 
 /**
- * 戦略のパラメータ。セルフプレイ（scripts/cpu-stats.ts・tune-cpu.ts）で、
+ * 戦略のパラメータ。セルフプレイ（scripts/cpu-stats.ts）で、
  * ベットに対して降りすぎず（ミニマム・ディフェンス頻度に近い）、
  * ポジションごとの収支が現実的な範囲に収まるよう調整した値。
  */
