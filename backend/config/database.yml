@@ -16,6 +16,10 @@ test:
   <<: *default
   database: gto_lab_test
 
+# 本番は既定値を使わず、接続情報がすべて環境変数で渡されていなければ起動しない
 production:
   <<: *default
+  host: <%= ENV.fetch("DB_HOST") { nil } %>
+  username: <%= ENV.fetch("DB_USER") { nil } %>
+  password: <%= ENV.fetch("DB_PASSWORD") { nil } %>
   database: <%= ENV.fetch("DB_NAME", "gto_lab_production") %>

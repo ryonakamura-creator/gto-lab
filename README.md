@@ -2,13 +2,31 @@
 
 [![CI](https://github.com/ryonakamura-creator/gto-lab/actions/workflows/ci.yml/badge.svg)](https://github.com/ryonakamura-creator/gto-lab/actions/workflows/ci.yml)
 
-**デモ: https://ryonakamura-creator.github.io/gto-lab/**
+**デモ: https://ryonakamura-creator.github.io/gto-lab/**（フロントエンドのみ。成績分析以外の全機能が動きます）
 
 ポーカーの GTO（ゲーム理論最適）戦略を、**外部ライブラリなしでゼロから実装した** CFR ソルバーで計算し、学習できる Web アプリです。
 役判定エンジン・エクイティ計算・ナッシュ均衡ソルバー・トレーナーをすべて TypeScript で書き、正しさを数学的に検証できる形でテストしています。
 バックエンドは **Ruby on Rails（API モード）+ PostgreSQL** で、ログインしたユーザーの全ハンドを保存し、苦手な場面の分析と復習問題を提供します。
 
 ![Solver](docs/screenshot-solver.jpg)
+
+## 構成（どこで何が動くか）
+
+```mermaid
+flowchart LR
+  subgraph Browser["ブラウザ（React + TypeScript）"]
+    UI["画面"] -->|"型付き RPC"| W["Web Worker<br/>CFR ソルバー・EV シミュレーション"]
+  end
+  UI -->|"REST / JSON<br/>Bearer トークン"| API["Rails 8 API"]
+  API --> DB[("PostgreSQL")]
+```
+
+| 部分 | 担当 | 動く場所 |
+|---|---|---|
+| 役判定・ソルバー・EV 計算 | TypeScript（ブラウザの Web Worker） | 公開デモ（GitHub Pages）・ローカル |
+| ログイン・ハンド保存・成績の集計・復習 | Ruby on Rails 8 + PostgreSQL | **ローカル（Docker Compose）と GitHub Codespaces のみ**。サーバーへのデプロイはしていません |
+
+計算をブラウザ側に置いたのは、1 場面ごとに数千回のシミュレーションをするため、サーバーで回すとユーザー数に比例してサーバー負荷が増えるからです。Rails はブラウザから送られてきた「各アクションの EV」を受け取り、そこから最善手・損失・場面の種類・評価を計算して保存・集計します。
 
 ## 機能
 
@@ -42,8 +60,9 @@
 ### 3. Rails バックエンド（[backend](backend)）
 - **計算はブラウザ、データの保存と分析はサーバー**と役割を分けた構成。重い EV 計算はクライアント（Web Worker）で行い、Rails は計算結果を受け取って保存・集計する。サーバーがない GitHub Pages 版でも、成績分析以外はすべて動く。
 - **認証**: `has_secure_password`（bcrypt）と Rails 8 の `generates_token_for` による Bearer トークン。パスワードを変更すると古いトークンは自動で無効になる。ログイン API には `rate_limit` で総当たり対策。
-- **データ設計**: `users` → `hand_records` → `decisions`。1 ハンドと全判断を 1 トランザクションで保存し、1 つでも不正なら丸ごと保存しない。最善手・損失・場面の種類・評価はクライアントの申告ではなく**サーバー側で計算**して保存する（[decision.rb](backend/app/models/decision.rb)）。
+- **データ設計**: `users` → `hand_records` → `decisions`。1 ハンドと全判断を 1 トランザクションで保存し、1 つでも不正なら丸ごと保存しない。送られてくるのは「各アクションの EV の一覧」と「選んだアクション」だけで、最善手・損失・場面の種類・評価はそこから**サーバー側で導出**して保存する（[decision.rb](backend/app/models/decision.rb)）。シミュレーション自体はサーバーでは行わない（制約は下の「既知の制約」を参照）。
 - **集計は DB 側で**: 苦手な場面の集計は `GROUP BY` と集計関数で PostgreSQL に任せる（[stats_query.rb](backend/app/services/stats_query.rb)）。よく使う検索には複合インデックスと、「未復習のミス」だけを対象にした**部分インデックス**を張っている。
+- **機密情報の検査**: gitleaks で全コミット履歴を CI で検査（[secret-scan.yml](.github/workflows/secret-scan.yml)）。`master.key` などの秘密鍵は `.gitignore` で除外し、本番は環境変数で渡す前提。
 - **テスト**: RSpec + FactoryBot で 18 個。認証、トークン失効、トランザクションのロールバック、集計の正しさ、**他人のデータに触れないこと**を確認。
 
 ### 4. 高速な役判定（[evaluator.ts](src/engine/evaluator.ts)）
@@ -66,6 +85,13 @@
 | エクイティ | AsAh vs KsKh の全列挙（1,712,304 ボード）が **82.64%**、モンテカルロが厳密値の 4σ 以内 |
 | CFR | Kuhn ポーカーのゲーム値が解析解 **−1/18** に一致し、戦略が既知の均衡族（α ∈ [0, 1/3]）に収まる |
 | Push/Fold | 10bb の均衡が既知のチャートと一致、exploitability < 0.05 mbb/hand、スタックが深いほどレンジが狭まる |
+
+## 既知の制約とトレードオフ
+
+- **EV の値はクライアントが計算したもの**: サーバーは EV の一覧から最善手や損失を導くだけで、EV そのものが正しいかは検証していません。改ざんされても影響するのはその人自身の成績だけなので、サーバー負荷とのトレードオフとして許容しています。ランキングなど他人と比べる機能を作るなら、サーバー側で再計算（または抜き取り検証）が必要です。
+- **トークンを localStorage に保存している**: 実装が単純な反面、XSS があるとトークンを盗まれます。React の自動エスケープに頼り、`dangerouslySetInnerHTML` は使っていません。より安全にするなら、HttpOnly Cookie ＋ CSRF 対策、または Content-Security-Policy の導入が次の改善です。
+- **表示する EV は「この CPU 相手」の EV**: CPU の戦略は GTO ではないので、EV が最大の手が GTO の正解とは限りません。
+- **Rails は未デプロイ**: 公開デモはフロントエンドのみで、バックエンドはローカルまたは Codespaces で動かします。
 
 ## アーキテクチャ
 
