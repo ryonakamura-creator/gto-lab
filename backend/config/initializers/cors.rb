@@ -1,16 +1,8 @@
-# Be sure to restart your server when you modify this file.
-
-# Avoid CORS issues when API is called from the frontend app.
-# Handle Cross-Origin Resource Sharing (CORS) in order to accept cross-origin Ajax requests.
-
-# Read more: https://github.com/cyu/rack-cors
-
-# Rails.application.config.middleware.insert_before 0, Rack::Cors do
-#   allow do
-#     origins "example.com"
+# CORS（別オリジンからのリクエストの許可）は、あえて有効にしていない。
 #
-#     resource "*",
-#       headers: :any,
-#       methods: [:get, :post, :put, :patch, :delete, :options, :head]
-#   end
-# end
+# フロントエンドは開発時は Vite のプロキシ（vite.config.ts の /api）、Codespaces でも同じプロキシ経由で
+# API を呼ぶので、ブラウザから見ると常に同じオリジンへのリクエストになる。
+# rack-cors を入れて origins "*" のように広く許可すると、悪意のあるサイトから API を叩かれる余地が増えるだけなので入れていない。
+#
+# 将来フロントエンドと API を別ドメインで公開する場合は、rack-cors を追加し、
+# 許可するオリジンを環境変数（例: FRONTEND_ORIGIN）で 1 つだけ指定する。
