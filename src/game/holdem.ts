@@ -3,15 +3,19 @@ import { evaluate } from '../engine/evaluator';
 import type { Rng } from '../engine/rng';
 
 /**
- * ヘッズアップ・ノーリミットホールデムの状態機械（純粋関数）。
+ * ノーリミットホールデム（2〜6 人）の状態機械（純粋関数）。
  *
  * - チップは整数で扱い、1bb = 100 チップ（端数のないベット額計算のため）。
- * - ヘッズアップではボタン = SB。プリフロップは SB が先、フロップ以降は BB が先に行動する。
+ * - 席は 0..n-1 の時計回り。ボタンの次が SB、その次が BB。
+ *   ヘッズアップだけは特別で、ボタン = SB がプリフロップで先に行動し、フロップ以降は BB が先。
  * - 将来のボードは状態に持たず、ストリートが進むたびに `rng` で未使用のカードから配る。
  *   こうすることで、EV のロールアウトでも同じ関数でゲームを最後まで進められる。
+ * - オールインが絡むときは、出した額ごとにポットを層に分けて（サイドポット）、
+ *   各層をその層に参加している人の中で一番強い手が取る。
  */
 export const BB = 100;
 export const SB = 50;
+export const MAX_PLAYERS = 6;
 
 export type Street = 0 | 1 | 2 | 3; // プリフロップ・フロップ・ターン・リバー
 export const STREET_NAMES = ['プリフロップ', 'フロップ', 'ターン', 'リバー'] as const;
@@ -23,36 +27,56 @@ export type Action =
   /** このストリートでの合計ベット額を `to` にする（ベット・レイズ・オールインを兼ねる）。 */
   | { type: 'raise'; to: number };
 
-export interface LogEntry { player: 0 | 1; street: Street; action: Action; amount: number; allIn: boolean }
+export interface LogEntry { player: number; street: Street; action: Action; amount: number; allIn: boolean }
 
 export interface HandState {
-  holes: [[Card, Card], [Card, Card]];
+  /** 人数（2〜6）。 */
+  n: number;
+  holes: [Card, Card][];
   board: Card[];
   /** 各プレイヤーの手元に残っているチップ。 */
-  stacks: [number, number];
+  stacks: number[];
   /** このストリートで出したチップ。 */
-  committed: [number, number];
+  committed: number[];
   /** このハンド全体で出したチップ。 */
-  invested: [number, number];
-  button: 0 | 1;
+  invested: number[];
+  folded: boolean[];
+  /** このストリートで、最後のフルレイズ以降に行動済みか。 */
+  acted: boolean[];
+  button: number;
   street: Street;
-  toAct: 0 | 1;
+  toAct: number;
+  /** このストリートの最高ベット額（= コールに必要な合計額）。 */
+  currentBet: number;
   /** 最後のベット/レイズの上げ幅（ミニマムレイズの計算用）。 */
   lastRaise: number;
-  /** このストリートで、最後のベット以降に行動済みか。 */
-  acted: [boolean, boolean];
   done: boolean;
   /** 終了時: 各プレイヤーがポットから受け取った額。 */
-  payout?: [number, number];
+  payout?: number[];
   /** 終了時: ショーダウンになったか。 */
   showdown?: boolean;
-  winner?: 0 | 1 | 'split';
+  /** 終了時: ポットの一部でも受け取ったプレイヤー。 */
+  winners?: number[];
   log: LogEntry[];
 }
 
-const other = (p: 0 | 1): 0 | 1 => (p === 0 ? 1 : 0);
-export const pot = (s: HandState): number => s.invested[0] + s.invested[1];
-export const toCall = (s: HandState, p: 0 | 1 = s.toAct): number => Math.max(0, s.committed[other(p)] - s.committed[p]);
+export const pot = (s: HandState): number => s.invested.reduce((a, b) => a + b, 0);
+export const toCall = (s: HandState, p: number = s.toAct): number => Math.max(0, s.currentBet - s.committed[p]);
+export const sbSeat = (s: { n: number; button: number }) => (s.n === 2 ? s.button : (s.button + 1) % s.n);
+export const bbSeat = (s: { n: number; button: number }) => (s.n === 2 ? (s.button + 1) % 2 : (s.button + 2) % s.n);
+/** まだ降りていないプレイヤー。 */
+export const live = (s: HandState): number[] => s.folded.flatMap((f, i) => (f ? [] : [i]));
+
+/** ボタンからの距離で決まるポジション名。 */
+const POSITION_NAMES: Record<number, string[]> = {
+  2: ['BTN/SB', 'BB'],
+  3: ['BTN', 'SB', 'BB'],
+  4: ['BTN', 'SB', 'BB', 'CO'],
+  5: ['BTN', 'SB', 'BB', 'UTG', 'CO'],
+  6: ['BTN', 'SB', 'BB', 'UTG', 'HJ', 'CO'],
+};
+export const positionName = (s: { n: number; button: number }, seat: number): string =>
+  POSITION_NAMES[s.n][(seat - s.button + s.n) % s.n];
 
 /** 使われていないカードからランダムに n 枚配る。 */
 function drawCards(used: Set<Card>, n: number, rng: Rng): Card[] {
@@ -65,25 +89,29 @@ function drawCards(used: Set<Card>, n: number, rng: Rng): Card[] {
 }
 
 export function usedCards(s: HandState): Set<Card> {
-  return new Set<Card>([...s.holes[0], ...s.holes[1], ...s.board]);
+  return new Set<Card>([...s.holes.flat(), ...s.board]);
 }
 
-/** 新しいハンドを開始する（ブラインドを払い、手札を配る）。 */
-export function newHand(stackBb: number, button: 0 | 1, rng: Rng, holes?: [[Card, Card], [Card, Card]]): HandState {
-  const used = new Set<Card>();
-  const h = holes ?? ([drawCards(used, 2, rng), drawCards(used, 2, rng)] as [[Card, Card], [Card, Card]]);
+/** 新しいハンドを開始する（ブラインドを払い、手札を配る）。全員のスタックは stackBb から始まる。 */
+export function newHand(n: number, stackBb: number, button: number, rng: Rng, holes?: [Card, Card][]): HandState {
+  if (n < 2 || n > MAX_PLAYERS) throw new Error(`players must be 2..${MAX_PLAYERS}`);
+  const used = new Set<Card>(holes?.flat());
+  const h = holes ?? Array.from({ length: n }, () => drawCards(used, 2, rng) as [Card, Card]);
   const stack = Math.round(stackBb * BB);
-  const bb = other(button);
   const s: HandState = {
-    holes: h, board: [], stacks: [stack, stack], committed: [0, 0], invested: [0, 0],
-    button, street: 0, toAct: button, lastRaise: BB, acted: [false, false], done: false, log: [],
+    n, holes: h, board: [],
+    stacks: Array(n).fill(stack), committed: Array(n).fill(0), invested: Array(n).fill(0),
+    folded: Array(n).fill(false), acted: Array(n).fill(false),
+    button, street: 0, toAct: 0, currentBet: BB, lastRaise: BB, done: false, log: [],
   };
-  post(s, button, Math.min(SB, stack));
-  post(s, bb, Math.min(BB, stack));
+  post(s, sbSeat(s), Math.min(SB, stack));
+  post(s, bbSeat(s), Math.min(BB, stack));
+  // プリフロップの最初の行動者: ヘッズアップはボタン、それ以外は BB の次（UTG）。
+  s.toAct = n === 2 ? button : (bbSeat(s) + 1) % n;
   return s;
 }
 
-function post(s: HandState, p: 0 | 1, amount: number) {
+function post(s: HandState, p: number, amount: number) {
   s.stacks[p] -= amount;
   s.committed[p] += amount;
   s.invested[p] += amount;
@@ -92,9 +120,9 @@ function post(s: HandState, p: 0 | 1, amount: number) {
 function clone(s: HandState): HandState {
   return {
     ...s,
-    holes: [[...s.holes[0]], [...s.holes[1]]] as HandState['holes'],
+    holes: s.holes.map((h) => [h[0], h[1]] as [Card, Card]),
     board: [...s.board], stacks: [...s.stacks], committed: [...s.committed], invested: [...s.invested],
-    acted: [...s.acted], log: [...s.log],
+    folded: [...s.folded], acted: [...s.acted], log: [...s.log],
   };
 }
 
@@ -107,12 +135,15 @@ export interface Legal {
 }
 
 export function legalActions(s: HandState): Legal {
-  const p = s.toAct, o = other(p);
+  const p = s.toAct;
   const tc = toCall(s);
   const maxTo = s.committed[p] + s.stacks[p];
-  // 相手がすでにオールインならレイズしても意味がない。
-  const canRaise = s.stacks[p] > tc && s.stacks[o] > 0;
-  const minTo = Math.min(maxTo, s.committed[o] + Math.max(s.lastRaise, BB));
+  // レイズできない場合:
+  // - 自分以外の全員がオールイン済み（レイズしても誰もコールできない）
+  // - 自分はすでに行動済みで、その後のレイズが「足りないオールイン」だった（アクションは再開されない）
+  const othersCanAct = s.folded.some((f, i) => !f && i !== p && s.stacks[i] > 0);
+  const canRaise = s.stacks[p] > tc && othersCanAct && !s.acted[p];
+  const minTo = Math.min(maxTo, s.currentBet + Math.max(s.lastRaise, BB));
   return {
     canFold: tc > 0,
     canCheck: tc === 0,
@@ -122,19 +153,29 @@ export function legalActions(s: HandState): Legal {
   };
 }
 
+/** from の次から時計回りに、まだ行動が必要なプレイヤーを探す。いなければ -1（ストリート終了）。 */
+function nextActor(s: HandState, from: number): number {
+  for (let i = 1; i <= s.n; i++) {
+    const q = (from + i) % s.n;
+    if (s.folded[q] || s.stacks[q] === 0) continue;
+    if (!s.acted[q] || s.committed[q] < s.currentBet) return q;
+  }
+  return -1;
+}
+
 /** アクションを適用した新しい状態を返す。ストリートの進行やショーダウンもここで処理する。 */
 export function applyAction(state: HandState, action: Action, rng: Rng): HandState {
   if (state.done) throw new Error('Hand is over');
   const s = clone(state);
-  const p = s.toAct, o = other(p);
+  const p = s.toAct;
   const legal = legalActions(s);
   let amount = 0;
 
   switch (action.type) {
     case 'fold':
       if (!legal.canFold) throw new Error('Cannot fold');
-      s.log.push({ player: p, street: s.street, action, amount: 0, allIn: false });
-      return finish(s, o);
+      s.folded[p] = true;
+      break;
     case 'check':
       if (!legal.canCheck) throw new Error('Cannot check');
       break;
@@ -146,86 +187,110 @@ export function applyAction(state: HandState, action: Action, rng: Rng): HandSta
     case 'raise': {
       if (!legal.maxRaiseTo) throw new Error('Cannot raise');
       const to = Math.max(legal.minRaiseTo, Math.min(legal.maxRaiseTo, Math.round(action.to)));
-      const raiseBy = to - s.committed[o];
+      const raiseBy = to - s.currentBet;
       amount = to - s.committed[p];
       post(s, p, amount);
-      if (raiseBy >= s.lastRaise) s.lastRaise = raiseBy; // 足りないオールインはアクションを再開しない
-      s.acted = [false, false];
+      if (raiseBy >= s.lastRaise) {
+        // フルレイズ: 他の全員に再び行動の権利（レイズを含む）が戻る。
+        s.lastRaise = raiseBy;
+        s.acted.fill(false);
+      }
+      // 足りないオールインはアクションを再開しない（行動済みの人はコールかフォールドのみ）。
+      s.currentBet = Math.max(s.currentBet, to);
       break;
     }
   }
   s.acted[p] = true;
-  s.log.push({ player: p, street: s.street, action, amount, allIn: s.stacks[p] === 0 });
+  s.log.push({ player: p, street: s.street, action, amount, allIn: action.type !== 'fold' && s.stacks[p] === 0 });
 
-  // ストリートが終わる条件:
-  // - コールで額がそろい、相手がすでに行動済み（プリフロップの SB のリンプでは BB にまだ選択権がある）
-  // - コールでどちらかがオールインになった（足りない分は nextStreet で返却される）
-  // - 相手が行動済みのあとのチェック
-  const streetOver =
-    (action.type === 'call' && (s.acted[o] || s.stacks[p] === 0 || s.stacks[o] === 0)) ||
-    (action.type === 'check' && s.acted[o]);
-  if (streetOver) return nextStreet(s, rng);
-  s.toAct = o;
+  if (live(s).length === 1) return finishByFold(s);
+  const next = nextActor(s, p);
+  if (next === -1) return nextStreet(s, rng);
+  s.toAct = next;
   return s;
 }
 
+/** 誰にもコールされなかった分（最高額と 2 番目の額の差）を持ち主に返す。 */
 function returnUncalled(s: HandState) {
-  const diff = s.committed[0] - s.committed[1];
-  if (diff === 0) return;
-  const p: 0 | 1 = diff > 0 ? 0 : 1;
-  const extra = Math.abs(diff);
-  s.committed[p] -= extra;
-  s.invested[p] -= extra;
-  s.stacks[p] += extra;
+  let top = 0;
+  for (let i = 1; i < s.n; i++) if (s.committed[i] > s.committed[top]) top = i;
+  const second = Math.max(0, ...s.committed.filter((_, i) => i !== top));
+  const extra = s.committed[top] - second;
+  if (extra <= 0) return;
+  s.committed[top] -= extra;
+  s.invested[top] -= extra;
+  s.stacks[top] += extra;
 }
 
 function nextStreet(s: HandState, rng: Rng): HandState {
   returnUncalled(s);
-  const allIn = s.stacks[0] === 0 || s.stacks[1] === 0;
-  if (s.street === 3 || allIn) {
+  const canAct = live(s).filter((i) => s.stacks[i] > 0).length;
+  if (s.street === 3 || canAct <= 1) {
     // 残りのボードを配ってショーダウン。
-    const used = usedCards(s);
-    s.board.push(...drawCards(used, 5 - s.board.length, rng));
+    s.board.push(...drawCards(usedCards(s), 5 - s.board.length, rng));
     s.street = 3;
     return showdown(s);
   }
   s.street = (s.street + 1) as Street;
   s.board.push(...drawCards(usedCards(s), s.street === 1 ? 3 : 1, rng));
-  s.committed = [0, 0];
-  s.acted = [false, false];
+  s.committed.fill(0);
+  s.acted.fill(false);
+  s.currentBet = 0;
   s.lastRaise = BB;
-  s.toAct = other(s.button); // フロップ以降は BB から
+  // フロップ以降はボタンの次（ヘッズアップなら BB）から。
+  s.toAct = nextActor(s, s.button);
   return s;
 }
 
-function finish(s: HandState, winner: 0 | 1): HandState {
+function finishByFold(s: HandState): HandState {
   returnUncalled(s);
+  const w = live(s)[0];
   const total = pot(s);
-  s.payout = winner === 0 ? [total, 0] : [0, total];
-  s.stacks[winner] += total;
-  s.winner = winner;
+  s.payout = Array(s.n).fill(0);
+  s.payout[w] = total;
+  s.stacks[w] += total;
+  s.winners = [w];
   s.showdown = false;
   s.done = true;
   return s;
 }
 
+/**
+ * サイドポットを含むショーダウン。出した額（invested）の段ごとにポットを分け、
+ * 各段はその額以上を出していて降りていないプレイヤーの中で、一番強い手が取る。
+ * 割り切れない端数は、ボタンの次から時計回りで最初の勝者に渡す。
+ */
 function showdown(s: HandState): HandState {
-  const sc0 = evaluate([...s.holes[0], ...s.board]);
-  const sc1 = evaluate([...s.holes[1], ...s.board]);
-  if (sc0 !== sc1) {
-    const r = finish(s, sc0 > sc1 ? 0 : 1);
-    r.showdown = true;
-    return r;
+  const score = s.holes.map((h, i) => (s.folded[i] ? -1 : evaluate([...h, ...s.board])));
+  const levels = [...new Set(s.invested.filter((x) => x > 0))].sort((a, b) => a - b);
+  s.payout = Array(s.n).fill(0);
+  let prev = 0;
+  let carry = 0; // 参加者が全員降りている段の額は、次の段に持ち越す
+  for (const level of levels) {
+    let amount = carry;
+    for (let i = 0; i < s.n; i++) amount += Math.min(s.invested[i], level) - Math.min(s.invested[i], prev);
+    prev = level;
+    const eligible = live(s).filter((i) => s.invested[i] >= level);
+    if (!eligible.length) { carry = amount; continue; }
+    carry = 0;
+    const best = Math.max(...eligible.map((i) => score[i]));
+    const winners = eligible.filter((i) => score[i] === best);
+    const share = Math.floor(amount / winners.length);
+    for (const w of winners) s.payout[w] += share;
+    let rest = amount - share * winners.length;
+    for (let k = 1; rest > 0 && k <= s.n; k++) {
+      const q = (s.button + k) % s.n;
+      if (winners.includes(q)) { s.payout[q] += rest; rest = 0; }
+    }
   }
-  const total = pot(s);
-  const half = Math.floor(total / 2);
-  // 割り切れない 1 チップはボタンでない方（先に行動する側）に渡す。
-  const extra = total - 2 * half;
-  const first = other(s.button);
-  s.payout = [half + (first === 0 ? extra : 0), half + (first === 1 ? extra : 0)];
-  s.stacks[0] += s.payout[0];
-  s.stacks[1] += s.payout[1];
-  s.winner = 'split';
+  // 最後の段まで参加者がいなかった分（通常は起こらない）は、残っている中で最強の手へ。
+  if (carry > 0) {
+    const l = live(s);
+    const best = l.reduce((a, b) => (score[b] > score[a] ? b : a));
+    s.payout[best] += carry;
+  }
+  for (let i = 0; i < s.n; i++) s.stacks[i] += s.payout[i];
+  s.winners = s.payout.flatMap((x, i) => (x > 0 ? [i] : []));
   s.showdown = true;
   s.done = true;
   return s;
@@ -237,29 +302,34 @@ export interface Option { id: string; label: string; action: Action }
 
 /**
  * 実際に押せるアクションを、練習しやすいサイズに絞って並べる。
- * プリフロップ: 2.5bb / 3.5bb のオープン、3 倍の 3bet。フロップ以降: ポットの 33% / 66% / 100%、レイズは 3 倍。
+ * プリフロップ: 2.5bb / 3.5bb のオープン（リンパー 1 人につき +1bb）、3 倍の 3bet。
+ * フロップ以降: ポットの 33% / 66% / 100%、レイズは 3 倍とポットサイズ。
  * どのサイズでもオールインは常に選べる。サイズが重なる選択肢は 1 つにまとめる。
  */
 export function options(s: HandState): Option[] {
   const L = legalActions(s);
-  const p = s.toAct, o = other(p);
+  const p = s.toAct;
   const out: Option[] = [];
   if (L.canFold) out.push({ id: 'fold', label: 'フォールド', action: { type: 'fold' } });
   if (L.canCheck) out.push({ id: 'check', label: 'チェック', action: { type: 'check' } });
   if (L.callAmount) out.push({ id: 'call', label: `コール ${fmtBb(L.callAmount)}`, action: { type: 'call' } });
   if (!L.maxRaiseTo) return out;
 
-  const facing = s.committed[o];
+  const tc = toCall(s);
   const sizes: { id: string; label: string; to: number }[] = [];
   const potNow = pot(s);
-  if (s.street === 0 && facing <= BB) {
-    sizes.push({ id: 'open25', label: 'レイズ 2.5bb', to: 2.5 * BB }, { id: 'open35', label: 'レイズ 3.5bb', to: 3.5 * BB });
-  } else if (toCall(s) > 0) {
-    sizes.push({ id: 'raise3x', label: 'レイズ 3倍', to: 3 * facing });
+  if (s.street === 0 && s.currentBet <= BB) {
+    // リンパー（BB 以外で BB と同額を入れた人）の数だけ大きくする。
+    const limpers = s.committed.filter((c, i) => i !== bbSeat(s) && i !== p && c === BB && !s.folded[i]).length;
+    sizes.push(
+      { id: 'open25', label: 'レイズ', to: (2.5 + limpers) * BB },
+      { id: 'open35', label: 'レイズ', to: (3.5 + limpers) * BB },
+    );
+  } else if (tc > 0) {
+    sizes.push({ id: 'raise3x', label: 'レイズ 3倍', to: 3 * s.currentBet });
     if (s.street > 0) {
       // ポットサイズレイズ: コールした後のポット分を上乗せ。
-      const potRaise = facing + (potNow + toCall(s));
-      sizes.push({ id: 'raisePot', label: 'レイズ ポット', to: potRaise });
+      sizes.push({ id: 'raisePot', label: 'レイズ ポット', to: s.currentBet + potNow + tc });
     }
   } else {
     for (const [id, f, label] of [['b33', 0.33, '33%'], ['b66', 0.66, '66%'], ['b100', 1, 'ポット']] as const)
@@ -275,6 +345,10 @@ export function options(s: HandState): Option[] {
   out.push({ id: 'allin', label: `オールイン（${fmtBb(L.maxRaiseTo)}）`, action: { type: 'raise', to: L.maxRaiseTo } });
   return out;
 }
+
+/** このストリートで、ここまでにレイズ（ベット）が何回あったか。プリフロップのブラインドは数えない。 */
+export const raisesThisStreet = (s: HandState): number =>
+  s.log.filter((e) => e.street === s.street && e.action.type === 'raise').length;
 
 export const fmtBb = (chips: number): string => {
   const v = chips / BB;
