@@ -8,7 +8,7 @@ import type { HandDto } from '../../api/client';
  * React に依存しないので、そのまま単体テストできる。
  */
 
-export const HAND_NAMES_JA = ['ハイカード', 'ワンペア', 'ツーペア', 'スリーカード', 'ストレート', 'フラッシュ', 'フルハウス', 'フォーカード', 'ストレートフラッシュ'];
+export { HAND_NAMES_JA } from '../../game/explain';
 
 /** あなたの席。常に 0 番で、画面では一番下に表示する。 */
 export const HERO = 0;

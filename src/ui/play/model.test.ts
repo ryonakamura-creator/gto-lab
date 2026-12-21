@@ -8,6 +8,7 @@ import { grade, toHandDto, type Decision } from './model';
 const analysis = (evs: Record<string, [number, number]>, bestId: string): Analysis => ({
   options: Object.entries(evs).map(([id, [ev, stdErr]]) => ({ id, label: id, ev, stdErr })),
   bestId, equity: 0.5, potOdds: 0.25, ranges: [], rollouts: 1000,
+  insight: { street: 1, opponents: 1, outs: 0, inPosition: true, hasInitiative: true, aggressorBehind: false, spr: 10, potBb: 10, preflopTop: 0.2, unopened: false, behind: 0 },
 });
 const decision = (chosenId: string, a: Analysis): Decision => ({
   street: 1, board: [], chosenId, chosenLabel: chosenId, potBb: 6, toCallBb: 2, playersInHand: 3, position: 'CO', raisesBefore: 1, analysis: a,
