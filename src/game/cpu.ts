@@ -91,6 +91,8 @@ export const TUNE = {
   callSlope: 0.12,
   /** ターン・リバーでの上乗せ。 */
   lateStreet: 0.02,
+  /** ポットが 10bb から 2 倍になるごとの上乗せ。 */
+  bigPot: 0.03,
   bluffBelow: 0.4,
   bluffFreq: 0.35,
   /** ヘッズアップの SB がオープンするラインの基準。 */
@@ -192,11 +194,11 @@ export function policy(s: HandState, opts: Option[], hole: readonly [Card, Card]
       } else {
         // 後ろに人が多い（早いポジション）ほどタイトに。リンパーがいれば、より強い手でアイソレート。
         const openPct = TUNE.openPct[Math.min(behind, TUNE.openPct.length - 1)];
-        const raisePct = limpers > 0 ? openPct * 0.6 : openPct;
+        const raisePct = limpers > 0 ? openPct * 0.5 : openPct;
         pAggr = sigmoid((raisePct - t) * 30);
         const rest = 1 - pAggr;
         // リンプ: 一番乗りではほとんどしない。リンパーがいる・SB なら安く参加できるので広め。
-        const limpPct = limpers > 0 ? openPct * 1.4 : isSB ? openPct * 1.5 : openPct * 1.08;
+        const limpPct = limpers > 0 ? (isSB ? 0.45 : Math.min(0.5, openPct + 0.04 * limpers)) : isSB ? openPct * 1.5 : openPct * 1.08;
         pPassive = rest * sigmoid((limpPct - t) * 30);
         pFold = rest - pPassive;
       }
@@ -232,7 +234,9 @@ export function policy(s: HandState, opts: Option[], hole: readonly [Card, Card]
     const vsRaise = 0.1 * Math.max(0, raisesNow - 1);
     // 残りスタックの大半をかけるコールは慎重に（負けたら終わり）。
     const commit = 0.08 * Math.min(1, tc / Math.max(stackLeft, 1));
-    const required = Math.max(perOpp(odds + 0.04), TUNE.callBase + TUNE.callSlope * Math.min(betRatio, 1.5) + overbet + vsRaise + commit + 0.03 * (k - 1)) +
+    // ポットが大きく育っている（何度も賭けが入った）ほど、相手のレンジは強い。
+    const bigPot = TUNE.bigPot * Math.max(0, Math.log2(P / (10 * BB)));
+    const required = Math.max(perOpp(odds + 0.04), TUNE.callBase + TUNE.callSlope * Math.min(betRatio, 1.5) + overbet + vsRaise + commit + bigPot + 0.03 * (k - 1)) +
       (s.street >= 2 ? TUNE.lateStreet : 0);
     const pCont = sigmoid((e - required) * 16);
     let raiseShare = sigmoid((e - 0.8 - 0.02 * (k - 1)) * 18);
