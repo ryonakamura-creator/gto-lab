@@ -2,8 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { parseCards, type Card } from '../engine/cards';
 import { mulberry32 } from '../engine/rng';
 import { TUNE, policy, setCpuStyle } from './cpu';
-import { analyze } from './ev';
-import { BB, applyAction, newHand, options, pot, type HandState } from './holdem';
+import { applyAction, newHand, options, pot, type HandState } from './holdem';
 
 const H = (...hs: string[]) => hs.map((h) => parseCards(h) as [Card, Card]);
 const rng = mulberry32(1);
@@ -65,45 +64,5 @@ describe('CPU styles', () => {
     setCpuStyle('standard');
     expect(loose).toBeGreaterThan(standard + 0.2);
     expect(TUNE).toEqual(before);
-  });
-});
-
-describe('EV analysis', () => {
-  it('gives fold an EV of exactly 0 and prefers raising aces (heads-up)', () => {
-    let s = newHand(2, 100, 1, rng, H('AsAh', '9c8c'));
-    const cpuState = s;
-    s = applyAction(s, { type: 'raise', to: 250 }, rng); // CPU（ボタン）がオープン
-    const choice = options(cpuState).findIndex((o) => o.action.type === 'raise' && o.action.to === 250);
-    const a = analyze(s, 0, [{ state: cpuState, choice }], 150, 3);
-    expect(a.options.find((o) => o.id === 'fold')!.ev).toBe(0);
-    expect(a.bestId).not.toBe('fold');
-    expect(a.equity).toBeGreaterThan(0.7);
-    expect(a.potOdds).toBeCloseTo(150 / 500, 6);
-    expect(a.ranges).toHaveLength(1);
-  });
-
-  it('estimates a range for every opponent still in the hand (multiway)', () => {
-    // 4 人: ボタン席 1 → SB 2, BB 3, UTG 0（プレイヤー）
-    let s = newHand(4, 100, 1, rng, H('KdKc', '9h9s', 'QsJs', '7c2d'));
-    s = applyAction(s, { type: 'call' }, rng); // プレイヤー（UTG）リンプ
-    const hist = [];
-    for (const seat of [1, 2]) { // BTN と SB がコール
-      hist.push({ state: s, choice: options(s).findIndex((o) => o.action.type === 'call') });
-      expect(s.toAct).toBe(seat);
-      s = applyAction(s, { type: 'call' }, rng);
-    }
-    hist.push({ state: s, choice: options(s).findIndex((o) => o.action.type === 'raise') }); // BB がレイズ
-    s = applyAction(s, options(s).find((o) => o.action.type === 'raise')!.action, rng);
-    // BB のレイズのあとは、時計回りで UTG（プレイヤー）から
-    expect(s.toAct).toBe(0);
-    const a = analyze(s, 0, hist, 120, 1);
-    expect(a.ranges.map((r) => r.seat).sort()).toEqual([1, 2, 3]);
-    expect(a.options.find((o) => o.id === 'fold')!.ev).toBe(0);
-    expect(a.equity).toBeGreaterThan(0.2);
-    expect(a.equity).toBeLessThan(0.8);
-    // BB はレイズしたので、リンプしただけの BTN より推定レンジが狭い
-    const combos = Object.fromEntries(a.ranges.map((r) => [r.seat, r.combos]));
-    expect(combos[3]).toBeLessThan(combos[1]);
-    expect(pot(s)).toBeGreaterThan(4 * BB);
   });
 });

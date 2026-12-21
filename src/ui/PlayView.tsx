@@ -1,74 +1,21 @@
-import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { formatCards } from '../engine/cards';
 import { categoryOf, evaluate } from '../engine/evaluator';
-
-const HAND_NAMES_JA = ['ハイカード', 'ワンペア', 'ツーペア', 'スリーカード', 'ストレート', 'フラッシュ', 'フルハウス', 'フォーカード', 'ストレートフラッシュ'];
 import { mulberry32, randomSeed } from '../engine/rng';
 import { CPU_STYLES, policy, sample, setCpuStyle, type CpuStyle } from '../game/cpu';
 import type { Analysis, CpuDecision } from '../game/ev';
 import { BB, MAX_PLAYERS, STREET_NAMES, applyAction, describeAction, fmtBb, live, newHand, options, positionName, pot, raisesThisStreet, toCall, type HandState } from '../game/holdem';
-import { saveHand, type HandDto } from '../api/client';
+import { saveHand } from '../api/client';
 import { useAuth } from './auth';
 import { solver } from '../workers/client';
 import { PlayingCard } from './PlayingCard';
-import { RangeGrid } from './RangeGrid';
 import { Term } from './Term';
+import { AnalysisPanel } from './play/AnalysisPanel';
+import { Feedback, Review } from './play/HandReview';
+import { HAND_NAMES_JA, HERO, STATS_KEY, grade, loadStats, rolloutsFor, seatName, sign, toHandDto, type Decision, type Stats } from './play/model';
+import { Seat } from './play/Seat';
 
-const HERO = 0;
-/** 残っている相手が多いほど 1 回のシミュレーションが重いので、回数を減らして待ち時間をそろえる。 */
-const rolloutsFor = (opponents: number) => (opponents <= 1 ? 2500 : opponents === 2 ? 1500 : 1000);
-const seatName = (s: { n: number; button: number }, seat: number) => (seat === HERO ? 'あなた' : `CPU${seat}`) + `（${positionName(s, seat)}）`;
-
-interface Decision {
-  street: number;
-  board: number[];
-  chosenId: string;
-  chosenLabel: string;
-  potBb: number;
-  toCallBb: number;
-  /** 判断した時点で降りていなかった人数（自分を含む）。 */
-  playersInHand: number;
-  position: string;
-  /** このストリートで、判断の前にあったレイズ（ベット）の回数。 */
-  raisesBefore: number;
-  analysis: Analysis;
-}
 interface Game { state: HandState; history: CpuDecision[]; decisions: Decision[]; handNo: number }
-interface Stats { hands: number; netBb: number; decisions: number; evLoss: number; best: number }
-
-const STATS_KEY = 'gto-lab:play-stats';
-const loadStats = (): Stats => {
-  try { return { hands: 0, netBb: 0, decisions: 0, evLoss: 0, best: 0, ...JSON.parse(localStorage.getItem(STATS_KEY) ?? '{}') }; }
-  catch { return { hands: 0, netBb: 0, decisions: 0, evLoss: 0, best: 0 }; }
-};
-
-/** 選んだアクションの評価: 最善との差と、シミュレーション誤差を比べる。 */
-export function grade(d: Decision): { loss: number; kind: 'best' | 'close' | 'mistake'; best: Analysis['options'][number]; chosen: Analysis['options'][number] } {
-  const opts = d.analysis.options;
-  const best = opts.find((o) => o.id === d.analysis.bestId)!;
-  const chosen = opts.find((o) => o.id === d.chosenId)!;
-  const loss = Math.max(0, best.ev - chosen.ev);
-  const noise = 1.5 * Math.hypot(best.stdErr, chosen.stdErr);
-  const kind = chosen.id === best.id ? 'best' : loss <= Math.max(0.3, noise) ? 'close' : 'mistake';
-  return { loss, kind, best, chosen };
-}
-
-/** Rails に送る形に変換する（カードは "AhKd" 形式の文字列）。 */
-function toHandDto(s: HandState, decisions: Decision[], stackBb: number, net: number): HandDto {
-  return {
-    stack_bb: stackBb, net_bb: Math.round(net * 100) / 100, hero_button: s.button === HERO, players: s.n, hero_position: positionName(s, HERO),
-    hero_cards: formatCards(s.holes[HERO]), cpu_cards: s.showdown ? live(s).filter((i) => i !== HERO).map((i) => formatCards(s.holes[i])).join(' ') : null, board: formatCards(s.board),
-    result: net > 0 ? 'win' : net < 0 || !s.winners?.includes(HERO) ? 'lose' : 'split', showdown: !!s.showdown, log: s.log,
-    decisions: decisions.map((d) => ({
-      street: d.street, board: formatCards(d.board), hole_cards: formatCards(s.holes[HERO]), hero_button: s.button === HERO,
-      pot_bb: d.potBb, to_call_bb: d.toCallBb, players_in_hand: d.playersInHand, position: d.position, raises_before: d.raisesBefore, chosen_id: d.chosenId, chosen_label: d.chosenLabel,
-      equity: d.analysis.equity, pot_odds: d.analysis.potOdds,
-      options: d.analysis.options.map((o) => ({ id: o.id, label: o.label, ev: Math.round(o.ev * 1000) / 1000, stdErr: Math.round(o.stdErr * 1000) / 1000 })),
-    })),
-  };
-}
-
-const sign = (v: number, digits = 2) => `${v >= 0 ? '+' : ''}${v.toFixed(digits)}`;
 
 export function PlayView() {
   const rng = useRef(mulberry32(randomSeed()));
@@ -300,111 +247,5 @@ export function PlayView() {
         </aside>
       </div>
     </div>
-  );
-}
-
-/** テーブルの楕円の上に席を並べる。あなたは常に一番下で、そこから時計回り。 */
-function seatStyle(n: number, p: number): CSSProperties {
-  const angle = Math.PI / 2 + ((p - HERO + n) % n) * ((2 * Math.PI) / n);
-  return { left: `${50 + 42 * Math.cos(angle)}%`, top: `${50 + 36 * Math.sin(angle)}%` };
-}
-
-function Seat({ state, p, reveal, handName }: { state: HandState; p: number; reveal: boolean; handName: string }) {
-  const isButton = state.button === p;
-  const toAct = !state.done && state.toAct === p;
-  const lastAct = [...state.log].reverse().find((e) => e.player === p && e.street === state.street);
-  const won = state.done && state.winners?.includes(p);
-  return (
-    <div className={`seat${p === HERO ? ' hero' : ''}${toAct ? ' active' : ''}${state.folded[p] ? ' folded' : ''}${won ? ' won' : ''}`} style={seatStyle(state.n, p)}>
-      <div className="cards">{state.holes[p].map((c, i) => <PlayingCard key={i} card={c} hidden={!reveal} small={p !== HERO} />)}</div>
-      <div className="seat-info">
-        <b>{p === HERO ? 'あなた' : `CPU${p}`}</b> <span className="pos">{positionName(state, p)}</span>{isButton && <span className="dealer" title="ボタン">D</span>}
-        {state.folded[p] && <div className="muted" style={{ fontSize: 12 }}>フォールド</div>}
-        {!state.folded[p] && lastAct && !state.done && <div className="last-act">{describeAction(lastAct)}</div>}
-        <div className="num">残り {fmtBb(state.stacks[p])}</div>
-        {state.committed[p] > 0 && !state.done && <div className="bet num">ベット {fmtBb(state.committed[p])}</div>}
-        {handName && <div className="muted" style={{ fontSize: 12 }}>{handName}</div>}
-      </div>
-    </div>
-  );
-}
-
-function AnalysisPanel({ a, chosenId }: { a: Analysis; chosenId?: string }) {
-  const max = Math.max(...a.options.map((o) => Math.abs(o.ev)), 0.5);
-  const [rangeSeat, setRangeSeat] = useState<number | null>(null);
-  const range = a.ranges.find((r) => r.seat === rangeSeat) ?? a.ranges[0];
-  return (
-    <div className="stack" style={{ gap: 14 }}>
-      <div className="stats">
-        <div className="stat"><div className="k"><Term id="equity">勝率</Term>（{a.ranges.length > 1 ? `残り ${a.ranges.length} 人の` : ''}推定レンジ相手）</div><div className="v">{(a.equity * 100).toFixed(0)}<small>%</small></div></div>
-        <div className="stat"><div className="k"><Term id="potodds">必要な勝率</Term></div><div className="v">{a.potOdds ? (a.potOdds * 100).toFixed(0) : '—'}<small>{a.potOdds ? '%' : ''}</small></div></div>
-      </div>
-      {a.potOdds > 0 && (
-        <p className="hint" style={{ margin: 0 }}>
-          {a.equity >= a.potOdds ? '勝率が必要な勝率を上回っています（コールの目安）。' : '勝率が必要な勝率に届いていません。'}
-          ただし実際の EV は、この先のストリートでの賭けも含めて決まります。
-        </p>
-      )}
-      <div>
-        <h3>各アクションの <Term id="ev">EV</Term></h3>
-        <div className="ev-list">
-          {a.options.map((o) => (
-            <div key={o.id} className={`ev-row${o.id === a.bestId ? ' best' : ''}${o.id === chosenId ? ' chosen' : ''}`}>
-              <span className="lbl">{o.label}{o.id === a.bestId && <em> 最善</em>}{o.id === chosenId && <em className="you"> あなた</em>}</span>
-              <span className="bar"><i style={{ width: `${(Math.abs(o.ev) / max) * 50}%`, [o.ev >= 0 ? 'left' : 'right']: '50%' } as CSSProperties} className={o.ev >= 0 ? 'pos' : 'neg'} /></span>
-              <span className="num val">{sign(o.ev)}bb</span>
-            </div>
-          ))}
-        </div>
-        <p className="hint">EV は<b>この CPU の戦略を相手にした場合</b>の値です（{a.rollouts.toLocaleString()} 回の<Term id="rollout">シミュレーション</Term>、この先はお互い CPU と同じ戦略でプレイすると仮定）。差が 0.3bb 未満のアクションは、誤差の範囲でほぼ同じです。</p>
-      </div>
-      <div>
-        <h3>CPU の<Term id="estimated-range">推定レンジ</Term>（{range.position}・約 {Math.round(range.combos)} コンボ相当）</h3>
-        {a.ranges.length > 1 && (
-          <div className="seg wrap" style={{ marginBottom: 10 }}>
-            {a.ranges.map((r) => (
-              <button key={r.seat} aria-pressed={r.seat === range.seat} onClick={() => setRangeSeat(r.seat)}>CPU{r.seat}（{r.position}）</button>
-            ))}
-          </div>
-        )}
-        <RangeGrid values={range.byClass} actionLabel="可能性" color="var(--series-2)" restLabel="ほぼあり得ない" widthNote="塗りの幅 = その手を持っている可能性の高さ" />
-      </div>
-    </div>
-  );
-}
-
-function Feedback({ d }: { d: Decision }) {
-  const g = grade(d);
-  return (
-    <div className={`feedback ${g.kind === 'best' ? 'good' : g.kind === 'close' ? 'ok' : 'bad'}`}>
-      <div className="title">{g.kind === 'best' ? '✓ 最善のアクション' : g.kind === 'close' ? '△ ほぼ最善（誤差の範囲）' : '✗ もっと良いアクションがありました'}</div>
-      <div className="num">
-        あなた: {d.chosenLabel}（EV {sign(g.chosen.ev)}bb） · 最善: {g.best.label}（EV {sign(g.best.ev)}bb）
-        {g.loss > 0.005 && <> · 損失 <b>{g.loss.toFixed(2)}bb</b></>}
-      </div>
-    </div>
-  );
-}
-
-function Review({ decisions }: { decisions: Decision[] }) {
-  if (!decisions.length) return <p className="sub">このハンドではあなたの判断はありませんでした。</p>;
-  return (
-    <table className="data">
-      <thead><tr><th>場面</th><th>あなたの選択</th><th>最善</th><th style={{ textAlign: 'right' }}>損失</th><th /></tr></thead>
-      <tbody>
-        {decisions.map((d, i) => {
-          const g = grade(d);
-          return (
-            <tr key={i}>
-              <td>{STREET_NAMES[d.street]} {d.board.length ? formatCards(d.board) : ''}</td>
-              <td>{d.chosenLabel} <span className="muted">({sign(g.chosen.ev)})</span></td>
-              <td>{g.best.label} <span className="muted">({sign(g.best.ev)})</span></td>
-              <td className="n">{g.loss.toFixed(2)}bb</td>
-              <td>{g.kind === 'best' ? '✓' : g.kind === 'close' ? '△' : '✗'}</td>
-            </tr>
-          );
-        })}
-      </tbody>
-    </table>
   );
 }
