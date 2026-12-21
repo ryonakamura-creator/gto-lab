@@ -172,12 +172,21 @@ input[type='text']:focus, input[type='number']:focus, select:focus { outline: 2p
 .seg button[aria-pressed='true'] { background: var(--surface-3); color: var(--text-primary); }
 .play-grid { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(320px, 1fr); gap: 16px; align-items: start; }
 @media (max-width: 980px) { .play-grid { grid-template-columns: 1fr; } }
-.poker-table { background: radial-gradient(ellipse at center, #17573f 0%, var(--felt) 72%); border: 6px solid #2a1f14; border-radius: 140px; padding: 22px 28px; display: flex; flex-direction: column; gap: 14px; align-items: center; }
-.poker-table .center { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 6px 0; }
+/* 楕円のテーブル。席は PlayView の seatStyle で楕円の上に絶対配置する。 */
+.poker-table { position: relative; height: 470px; margin: 0 6px; background: radial-gradient(ellipse at center, #17573f 0%, var(--felt) 72%); border: 6px solid #2a1f14; border-radius: 50%; }
+.poker-table.n2 { height: 400px; }
+.poker-table .center { position: absolute; left: 50%; top: 47%; transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; gap: 8px; }
 .pot { background: rgba(0,0,0,0.35); border-radius: 99px; padding: 3px 14px; font-size: 13px; }
-.seat { display: flex; align-items: center; gap: 14px; padding: 8px 14px; border-radius: 12px; border: 2px solid transparent; }
-.seat.active { border-color: var(--warning); background: rgba(0,0,0,0.2); }
-.seat-info { min-width: 120px; font-size: 13px; }
+.seat { position: absolute; transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 8px; border-radius: 12px; border: 2px solid transparent; background: rgba(0,0,0,0.28); min-width: 112px; text-align: center; transition: opacity 0.2s; }
+.seat .cards { display: flex; gap: 3px; }
+.seat.hero { flex-direction: row; gap: 10px; text-align: left; background: rgba(0,0,0,0.35); }
+.seat.active { border-color: var(--warning); }
+.seat.folded { opacity: 0.4; }
+.seat.won { border-color: var(--good); }
+.seat-info { font-size: 12px; line-height: 1.35; }
+.seat-info .pos { font-size: 10px; color: var(--text-secondary); border: 1px solid var(--border); border-radius: 4px; padding: 0 4px; margin-left: 2px; }
+.seat-info .last-act { font-size: 11px; color: #cfe3ff; }
+.seg.wrap { flex-wrap: wrap; }
 .seat-info .bet { color: #ffd479; }
 .dealer { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: #fafafa; color: #111; font-size: 11px; font-weight: 800; margin-left: 6px; }
 .pcard.back { background: repeating-linear-gradient(45deg, #2a4fa8 0 6px, #1f3d86 6px 12px); border: 3px solid #fafafa; }
@@ -202,11 +211,10 @@ input[type='text']:focus, input[type='number']:focus, select:focus { outline: 2p
 .ev-row .bar i.pos { background: var(--series-1); }
 .ev-row .bar i.neg { background: var(--critical); }
 .ev-row .val { text-align: right; }
-.poker-table { padding: 14px 24px; gap: 8px; border-radius: 110px; }
-.poker-table .seat:first-child .pcard { width: 46px; height: 64px; }
-.poker-table .seat:first-child .pcard .r { font-size: 19px; }
-.poker-table .seat:first-child .pcard .s { font-size: 16px; }
-.poker-table .center { padding: 0; }
+.seat:not(.hero) .pcard.sm { width: 32px; height: 45px; }
+.seat:not(.hero) .pcard.sm .r { font-size: 14px; }
+.seat:not(.hero) .pcard.sm .s { font-size: 12px; }
+@media (max-width: 640px) { .poker-table { height: 420px; } .seat { min-width: 90px; padding: 4px; } }
 .play-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
 .play-stats .stat .v { font-size: 17px; }
 

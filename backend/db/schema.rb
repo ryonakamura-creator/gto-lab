@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.0].define(version: 2026_12_21_000003) do
+ActiveRecord::Schema[8.0].define(version: 2026_12_21_000004) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -39,6 +39,9 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_21_000003) do
     t.boolean "review_correct"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.integer "players_in_hand", default: 2, null: false
+    t.string "position"
+    t.integer "raises_before"
     t.index ["hand_record_id"], name: "index_decisions_on_hand_record_id"
     t.index ["user_id", "ev_loss"], name: "index_decisions_on_unreviewed_mistakes", where: "(((grade)::text = 'mistake'::text) AND (reviewed_at IS NULL))"
     t.index ["user_id", "spot_type"], name: "index_decisions_on_user_id_and_spot_type"
@@ -59,6 +62,8 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_21_000003) do
     t.datetime "played_at", null: false
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.integer "players", default: 2, null: false
+    t.string "hero_position"
     t.index ["user_id", "played_at"], name: "index_hand_records_on_user_id_and_played_at"
     t.index ["user_id"], name: "index_hand_records_on_user_id"
   end

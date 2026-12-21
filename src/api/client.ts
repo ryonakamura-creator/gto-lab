@@ -55,10 +55,11 @@ export const me = () => request<{ user: User }>('GET', '/me');
 export interface OptionEvDto { id: string; label: string; ev: number; stdErr: number }
 export interface DecisionDto {
   street: number; board: string; hole_cards: string; hero_button: boolean; pot_bb: number; to_call_bb: number;
+  players_in_hand: number; position: string; raises_before: number;
   chosen_id: string; chosen_label: string; equity: number; pot_odds: number; options: OptionEvDto[];
 }
 export interface HandDto {
-  stack_bb: number; net_bb: number; hero_button: boolean; hero_cards: string; cpu_cards: string | null; board: string;
+  stack_bb: number; net_bb: number; hero_button: boolean; players: number; hero_position: string; hero_cards: string; cpu_cards: string | null; board: string;
   result: 'win' | 'lose' | 'split'; showdown: boolean; log: unknown[]; decisions: DecisionDto[];
 }
 export const saveHand = (hand: HandDto) => request('POST', '/hands', { hand });
