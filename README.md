@@ -6,6 +6,7 @@
 
 ポーカーの GTO（ゲーム理論最適）戦略を、**外部ライブラリなしでゼロから実装した** CFR ソルバーで計算し、学習できる Web アプリです。
 役判定エンジン・エクイティ計算・ナッシュ均衡ソルバー・トレーナーをすべて TypeScript で書き、正しさを数学的に検証できる形でテストしています。
+バックエンドは **Ruby on Rails（API モード）+ PostgreSQL** で、ログインしたユーザーの全ハンドを保存し、苦手な場面の分析と復習問題を提供します。
 
 ![Solver](docs/screenshot-solver.jpg)
 
@@ -14,6 +15,7 @@
 | 画面 | 内容 |
 |---|---|
 | **CPU対戦** | CPU とヘッズアップのノーリミットホールデムを最後までプレイ。自分の番ごとに**全アクションの EV**、CPU の**推定レンジ**、推定レンジに対する勝率、ポットオッズを表示。「答え合わせ」モードでは行動後に最善手と損失を表示し、ハンド終了後に全判断を振り返れる |
+| **成績分析**（Rails） | ログインすると CPU 対戦の全ハンド・全判断をサーバーに保存。場面の種類（「BB でオープンに対して」「リバーでベットに対して」など）ごとに EV の損失を SQL で集計し、**伸びしろの大きい順に苦手な場面**を表示。ミスした場面を損失の大きい順に**復習問題**として出し直す |
 | **ソルバー** | ヘッズアップ Push/Fold のナッシュ均衡を、任意のスタック・アンティで計算。13×13 グリッドで混合戦略・各アクションの EV を表示し、exploitability の収束をグラフ化 |
 | **トレーナー** | ランダムなハンド・スタック・ポジションで出題。GTO との EV 差（bb）で採点し、成績をローカルに保存。キーボード操作（F / J / Space）対応 |
 | **エクイティ計算** | 2〜6 人、ハンドまたはレンジ表記（`TT+, AQs+, A5s-A2s, KQo:0.5`）、ボード指定に対応。小さい木は全列挙で厳密計算、それ以外は標準誤差つきモンテカルロ |
@@ -37,19 +39,26 @@
 - **CPU 戦略**（[cpu.ts](src/game/cpu.ts)）: 手の強さとポットオッズ・ベットサイズから確率的に行動。パラメータは [scripts/tune-cpu.ts](scripts/tune-cpu.ts) のセルフプレイで調整し、ボタン側の有利さが現実的な範囲（約 +0.2bb/hand）に収まるようにした。
 - 表示する EV は「GTO の EV」ではなく**この CPU を相手にした場合の EV**です。CPU には癖があるので、それを突く手が最善になることもあります。
 
-### 3. 高速な役判定（[evaluator.ts](src/engine/evaluator.ts)）
+### 3. Rails バックエンド（[backend](backend)）
+- **計算はブラウザ、データの保存と分析はサーバー**と役割を分けた構成。重い EV 計算はクライアント（Web Worker）で行い、Rails は計算結果を受け取って保存・集計する。サーバーがない GitHub Pages 版でも、成績分析以外はすべて動く。
+- **認証**: `has_secure_password`（bcrypt）と Rails 8 の `generates_token_for` による Bearer トークン。パスワードを変更すると古いトークンは自動で無効になる。ログイン API には `rate_limit` で総当たり対策。
+- **データ設計**: `users` → `hand_records` → `decisions`。1 ハンドと全判断を 1 トランザクションで保存し、1 つでも不正なら丸ごと保存しない。最善手・損失・場面の種類・評価はクライアントの申告ではなく**サーバー側で計算**して保存する（[decision.rb](backend/app/models/decision.rb)）。
+- **集計は DB 側で**: 苦手な場面の集計は `GROUP BY` と集計関数で PostgreSQL に任せる（[stats_query.rb](backend/app/services/stats_query.rb)）。よく使う検索には複合インデックスと、「未復習のミス」だけを対象にした**部分インデックス**を張っている。
+- **テスト**: RSpec + FactoryBot で 18 個。認証、トークン失効、トランザクションのロールバック、集計の正しさ、**他人のデータに触れないこと**を確認。
+
+### 4. 高速な役判定（[evaluator.ts](src/engine/evaluator.ts)）
 - カードを整数（`rank*4+suit`）で表し、スートごとの 13bit マスクと事前計算したストレート表で判定。ホットループでメモリ確保ゼロ。
 - **約 400 万ハンド/秒**（7 枚、Node.js、シングルスレッド。`npm run bench`）。
 
-### 4. 計算を UI から分離
+### 5. 計算を UI から分離
 - 重い計算はすべて **Web Worker** 上で実行し、Promise ベースの RPC（[client.ts](src/workers/client.ts)）で呼び出し。進捗をストリーミングし、解はメモ化してトレーナーで再利用します。
 
-### 5. 事前計算パイプライン
+### 6. 事前計算パイプライン
 - 169×169 のプリフロップ・エクイティ行列は [scripts/gen-preflop-equity.ts](scripts/gen-preflop-equity.ts) で生成（各ペア 12,000 サンプル、最大標準誤差 0.46%）。[scripts/verify-equity.ts](scripts/verify-equity.ts) で全列挙の厳密値と突き合わせて検証できます。
 
 ## 正しさの検証（テスト）
 
-`npm test` で 34 個のテストが走ります（ゲームエンジン・CPU・EV 計算、用語集のリンク切れ検出を含む）。数値の「それっぽさ」ではなく、**理論値・既知の厳密値との一致**を確認しています。
+フロントエンドは `npm test` で 34 個、バックエンドは RSpec で 18 個のテストが走り、GitHub Actions で毎回実行しています（ゲームエンジン・CPU・EV 計算、用語集のリンク切れ検出を含む）。数値の「それっぽさ」ではなく、**理論値・既知の厳密値との一致**を確認しています。
 
 | 対象 | 検証内容 |
 |---|---|
@@ -74,10 +83,20 @@ src/
 │   ├── kuhn.ts        検証用の Kuhn ポーカー
 │   └── pushfold.ts    行列形式の Push/Fold ソルバー
 ├── workers/         # Web Worker と型付き RPC
+├── api/             # Rails API のクライアント
 └── ui/              # React コンポーネント
+
+backend/             # Ruby on Rails 8（API モード）
+├── app/models/        User / HandRecord / Decision
+├── app/controllers/api/  認証・ハンド保存・成績・復習の API
+├── app/services/      集計クエリ（StatsQuery）
+├── db/migrate/        テーブル定義とインデックス
+└── spec/              RSpec（モデル・リクエスト）
 ```
 
 ## 動かし方
+
+### フロントエンドだけ（ログイン・成績分析なし）
 
 ```bash
 npm install
@@ -88,9 +107,26 @@ npm run bench      # 役判定のベンチマーク
 npm run gen:equity # エクイティ行列の再生成（数分）
 ```
 
+### Rails バックエンドも動かす（Docker）
+
+Ruby や PostgreSQL のインストールは不要です。Docker だけあれば動きます。
+
+```bash
+docker compose up -d                 # PostgreSQL と Rails API を起動（初回は数分）
+npm run dev                          # http://localhost:5173（/api は Rails に転送）
+docker compose exec api bin/rails db:seed   # デモユーザーを作成（任意）
+docker compose exec -e RAILS_ENV=test api bundle exec rspec   # バックエンドのテスト
+```
+
+### GitHub Codespaces で動かす
+
+リポジトリの「Code」→「Codespaces」→「Create codespace on main」を押すと、ブラウザ上の開発環境でフロントエンドと Rails が自動で起動します（[.devcontainer](.devcontainer)）。追加のサービス登録は不要です。
+
 ## 技術スタック
 
-TypeScript (strict) / React 18 / Vite / Vitest / Web Workers / GitHub Actions（CI と GitHub Pages への自動デプロイ）
+- **フロントエンド**: TypeScript (strict) / React 18 / Vite / Vitest / Web Workers
+- **バックエンド**: Ruby 3.3 / Ruby on Rails 8（API モード）/ PostgreSQL 16 / RSpec / FactoryBot
+- **インフラ**: Docker Compose / GitHub Codespaces / GitHub Actions（フロント・バックエンドの CI と GitHub Pages への自動デプロイ）
 
 ## 今後の展望
 

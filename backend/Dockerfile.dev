@@ -1,0 +1,5 @@
+# 開発用イメージ。ソースはボリュームでマウントし、gem はボリュームにキャッシュする。
+FROM ruby:3.3
+RUN apt-get update -qq && apt-get install -y --no-install-recommends postgresql-client && rm -rf /var/lib/apt/lists/*
+WORKDIR /app
+ENV BUNDLE_PATH=/usr/local/bundle

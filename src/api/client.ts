@@ -1,0 +1,78 @@
+/**
+ * Rails API のクライアント。
+ *
+ * 開発時は Vite が /api を Rails（localhost:3000）にプロキシする。
+ * GitHub Pages の公開版のようにバックエンドがない環境では health が失敗するので、
+ * 呼び出し側はログインや成績保存の機能を隠して、これまでどおりオフラインで動く。
+ */
+const BASE = (import.meta.env.VITE_API_URL as string | undefined) ?? '';
+const TOKEN_KEY = 'gto-lab:token';
+
+export interface User { id: number; email: string; name: string }
+
+export class ApiError extends Error {
+  constructor(message: string, readonly status: number) { super(message); }
+}
+
+export const getToken = () => localStorage.getItem(TOKEN_KEY);
+export const setToken = (t: string | null) => (t ? localStorage.setItem(TOKEN_KEY, t) : localStorage.removeItem(TOKEN_KEY));
+
+async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const token = getToken();
+  const res = await fetch(`${BASE}/api${path}`, {
+    method,
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const data = res.status === 204 ? null : await res.json().catch(() => null);
+  if (!res.ok) throw new ApiError((data as { error?: string } | null)?.error ?? `HTTP ${res.status}`, res.status);
+  return data as T;
+}
+
+/** バックエンドが動いているか（8 秒でタイムアウト）。 */
+export async function health(): Promise<{ ok: boolean; rails: string; ruby: string } | null> {
+  try {
+    const ctrl = new AbortController();
+    const t = setTimeout(() => ctrl.abort(), 8000); // 開発中の Rails は初回の起動が遅い
+    const res = await fetch(`${BASE}/api/health`, { signal: ctrl.signal });
+    clearTimeout(t);
+    if (!res.ok || !res.headers.get('content-type')?.includes('json')) return null;
+    return await res.json();
+  } catch {
+    return null;
+  }
+}
+
+export const signup = (email: string, name: string, password: string) =>
+  request<{ token: string; user: User }>('POST', '/signup', { user: { email, name, password } });
+export const login = (email: string, password: string) => request<{ token: string; user: User }>('POST', '/login', { email, password });
+export const me = () => request<{ user: User }>('GET', '/me');
+
+export interface OptionEvDto { id: string; label: string; ev: number; stdErr: number }
+export interface DecisionDto {
+  street: number; board: string; hole_cards: string; hero_button: boolean; pot_bb: number; to_call_bb: number;
+  chosen_id: string; chosen_label: string; equity: number; pot_odds: number; options: OptionEvDto[];
+}
+export interface HandDto {
+  stack_bb: number; net_bb: number; hero_button: boolean; hero_cards: string; cpu_cards: string | null; board: string;
+  result: 'win' | 'lose' | 'split'; showdown: boolean; log: unknown[]; decisions: DecisionDto[];
+}
+export const saveHand = (hand: HandDto) => request('POST', '/hands', { hand });
+
+export interface SavedDecision extends DecisionDto {
+  id: number; street_name: string; best_id: string; best_label: string; chosen_ev: number; best_ev: number; ev_loss: number;
+  spot_type: string; spot_label: string; grade: 'best' | 'close' | 'mistake';
+}
+export interface Stats {
+  summary: { hands: number; net_bb: number; bb_per_100: number; decisions: number; avg_ev_loss: number; good_rate: number; unreviewed_mistakes: number };
+  spots: { spot_type: string; label: string; count: number; avg_ev_loss: number; total_ev_loss: number; mistake_rate: number }[];
+  daily: { date: string; hands: number; net_bb: number }[];
+}
+export const fetchStats = () => request<Stats>('GET', '/stats');
+export const fetchReviews = () => request<SavedDecision[]>('GET', '/reviews');
+export const answerReview = (id: number, choiceId: string) =>
+  request<{ correct: boolean; loss: number; decision: SavedDecision }>('PATCH', `/reviews/${id}`, { choice_id: choiceId });

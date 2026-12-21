@@ -209,3 +209,19 @@ input[type='text']:focus, input[type='number']:focus, select:focus { outline: 2p
 .poker-table .center { padding: 0; }
 .play-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
 .play-stats .stat .v { font-size: 17px; }
+
+/* アカウント・成績分析 */
+.btn.small { padding: 5px 12px; font-size: 13px; }
+.account { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.modal-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,0.6); display: grid; place-items: center; z-index: 100; }
+.modal { width: min(420px, 92vw); display: flex; flex-direction: column; gap: 12px; }
+.modal input[type='password'] { background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px; padding: 7px 10px; }
+.save-status { font-size: 12px; color: var(--text-secondary); }
+.loss-bar { height: 8px; background: var(--surface-3); border-radius: 4px; overflow: hidden; min-width: 80px; }
+.loss-bar i { display: block; height: 100%; background: var(--critical); border-radius: 0 4px 4px 0; }
+.play-stats.wide { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
+.review-spot { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; align-items: flex-end; }
+.btn.good-btn { background: var(--good); }
+.btn.bad-btn { background: var(--critical); }
+.ev-chip { margin-left: 8px; font-variant-numeric: tabular-nums; opacity: 0.9; font-weight: 500; }
+.feedback.bad { border-left-color: var(--critical); }

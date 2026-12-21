@@ -1,0 +1,14 @@
+{
+  "name": "GTO Lab (React + Rails)",
+  "image": "mcr.microsoft.com/devcontainers/javascript-node:22",
+  "features": {
+    "ghcr.io/devcontainers/features/docker-in-docker:2": {}
+  },
+  "forwardPorts": [5173, 3000],
+  "portsAttributes": {
+    "5173": { "label": "GTO Lab", "onAutoForward": "openBrowser" },
+    "3000": { "label": "Rails API" }
+  },
+  "postCreateCommand": "npm ci",
+  "postStartCommand": "docker compose up -d && (nohup npm run dev -- --host > /tmp/vite.log 2>&1 &)"
+}

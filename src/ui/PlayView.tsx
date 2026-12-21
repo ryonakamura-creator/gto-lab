@@ -6,7 +6,9 @@ const HAND_NAMES_JA = ['ハイカード', 'ワンペア', 'ツーペア', 'ス�
 import { mulberry32, randomSeed } from '../engine/rng';
 import { policy, sample } from '../game/cpu';
 import type { Analysis, CpuDecision } from '../game/ev';
-import { BB, STREET_NAMES, applyAction, describeAction, fmtBb, newHand, options, pot, type HandState } from '../game/holdem';
+import { BB, STREET_NAMES, applyAction, describeAction, fmtBb, newHand, options, pot, toCall, type HandState } from '../game/holdem';
+import { saveHand, type HandDto } from '../api/client';
+import { useAuth } from './auth';
 import { solver } from '../workers/client';
 import { PlayingCard } from './PlayingCard';
 import { RangeGrid } from './RangeGrid';
@@ -21,6 +23,8 @@ interface Decision {
   board: number[];
   chosenId: string;
   chosenLabel: string;
+  potBb: number;
+  toCallBb: number;
   analysis: Analysis;
 }
 interface Game { state: HandState; history: CpuDecision[]; decisions: Decision[]; handNo: number }
@@ -43,6 +47,21 @@ export function grade(d: Decision): { loss: number; kind: 'best' | 'close' | 'mi
   return { loss, kind, best, chosen };
 }
 
+/** Rails に送る形に変換する（カードは "AhKd" 形式の文字列）。 */
+function toHandDto(s: HandState, decisions: Decision[], stackBb: number, net: number): HandDto {
+  return {
+    stack_bb: stackBb, net_bb: Math.round(net * 100) / 100, hero_button: s.button === HERO,
+    hero_cards: formatCards(s.holes[HERO]), cpu_cards: s.showdown ? formatCards(s.holes[CPU]) : null, board: formatCards(s.board),
+    result: s.winner === HERO ? 'win' : s.winner === CPU ? 'lose' : 'split', showdown: !!s.showdown, log: s.log,
+    decisions: decisions.map((d) => ({
+      street: d.street, board: formatCards(d.board), hole_cards: formatCards(s.holes[HERO]), hero_button: s.button === HERO,
+      pot_bb: d.potBb, to_call_bb: d.toCallBb, chosen_id: d.chosenId, chosen_label: d.chosenLabel,
+      equity: d.analysis.equity, pot_odds: d.analysis.potOdds,
+      options: d.analysis.options.map((o) => ({ id: o.id, label: o.label, ev: Math.round(o.ev * 1000) / 1000, stdErr: Math.round(o.stdErr * 1000) / 1000 })),
+    })),
+  };
+}
+
 const sign = (v: number, digits = 2) => `${v >= 0 ? '+' : ''}${v.toFixed(digits)}`;
 
 export function PlayView() {
@@ -53,6 +72,8 @@ export function PlayView() {
   const [analysis, setAnalysis] = useState<Analysis | null>(null);
   const [stats, setStats] = useState<Stats>(loadStats);
   const counted = useRef(0);
+  const { user } = useAuth();
+  const [saveStatus, setSaveStatus] = useState<'' | 'saving' | 'saved' | 'error'>('');
   const s = game.state;
   const heroTurn = !s.done && s.toAct === HERO;
 
@@ -91,18 +112,26 @@ export function PlayView() {
       evLoss: st.evLoss + graded.reduce((a, g) => a + g.loss, 0),
       best: st.best + graded.filter((g) => g.kind !== 'mistake').length,
     }));
-  }, [s.done, s, game.decisions, game.handNo, stackBb]);
+    // ログイン中なら、ハンドと全判断を Rails に保存する（失敗してもプレイは続けられる）。
+    if (user) {
+      setSaveStatus('saving');
+      saveHand(toHandDto(s, game.decisions, stackBb, net))
+        .then(() => setSaveStatus('saved'))
+        .catch(() => setSaveStatus('error'));
+    }
+  }, [s.done, s, game.decisions, game.handNo, stackBb, user]);
 
   const act = useCallback((id: string) => {
     if (!heroTurn || !analysis) return;
     const opt = options(s).find((o) => o.id === id);
     if (!opt) return;
-    const decision: Decision = { street: s.street, board: [...s.board], chosenId: id, chosenLabel: opt.label, analysis };
+    const decision: Decision = { street: s.street, board: [...s.board], chosenId: id, chosenLabel: opt.label, potBb: pot(s) / BB, toCallBb: toCall(s, HERO) / BB, analysis };
     setGame((g) => ({ ...g, state: applyAction(s, opt.action, rng.current), decisions: [...g.decisions, decision] }));
   }, [heroTurn, analysis, s]);
 
   const nextHand = useCallback((depth = stackBb) => {
     setAnalysis(null);
+    setSaveStatus('');
     setGame((g) => {
       const button = g.state.button === HERO ? CPU : HERO;
       return { state: newHand(depth, button, rng.current), history: [], decisions: [], handNo: g.handNo + 1 };
@@ -193,6 +222,11 @@ export function PlayView() {
               <div className="row" style={{ marginTop: 12 }}>
                 <button className="btn" onClick={() => nextHand()}>次のハンド</button>
                 <button className="btn secondary" onClick={() => setStats({ hands: 0, netBb: 0, decisions: 0, evLoss: 0, best: 0 })}>成績をリセット</button>
+                {user && saveStatus && (
+                  <span className="save-status">
+                    {saveStatus === 'saving' ? 'サーバーに保存中…' : saveStatus === 'saved' ? <>✓ 保存しました（<a href="#analysis">成績分析</a>で確認）</> : '保存に失敗しました'}
+                  </span>
+                )}
               </div>
             </section>
           )}

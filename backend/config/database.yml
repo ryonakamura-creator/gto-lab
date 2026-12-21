@@ -1,0 +1,21 @@
+# 接続先は環境変数で切り替える（Docker Compose・Codespaces・CI で共通）。
+default: &default
+  adapter: postgresql
+  encoding: unicode
+  host: <%= ENV.fetch("DB_HOST", "localhost") %>
+  port: <%= ENV.fetch("DB_PORT", 5432) %>
+  username: <%= ENV.fetch("DB_USER", "postgres") %>
+  password: <%= ENV.fetch("DB_PASSWORD", "postgres") %>
+  pool: <%= ENV.fetch("RAILS_MAX_THREADS") { 5 } %>
+
+development:
+  <<: *default
+  database: gto_lab_development
+
+test:
+  <<: *default
+  database: gto_lab_test
+
+production:
+  <<: *default
+  database: <%= ENV.fetch("DB_NAME", "gto_lab_production") %>

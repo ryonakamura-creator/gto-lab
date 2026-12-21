@@ -1,0 +1,10 @@
+/.bundle
+/log/*
+/tmp/*
+!/log/.keep
+!/tmp/.keep
+/storage/*
+/public/assets
+# 秘密鍵はコミットしない（本番では環境変数 SECRET_KEY_BASE を使う）
+/config/master.key
+/config/credentials.yml.enc

@@ -1,4 +1,7 @@
 import { useEffect, useState } from 'react';
+import { AccountMenu } from './ui/AccountMenu';
+import { AnalysisView } from './ui/AnalysisView';
+import { AuthProvider } from './ui/auth';
 import { EquityView } from './ui/EquityView';
 import { GlossaryView } from './ui/GlossaryView';
 import { PlayView } from './ui/PlayView';
@@ -8,6 +11,7 @@ import { TrainerView } from './ui/TrainerView';
 
 const TABS = [
   { id: 'play', label: 'CPU対戦', view: PlayView },
+  { id: 'analysis', label: '成績分析', view: AnalysisView },
   { id: 'solver', label: 'ソルバー', view: SolverView },
   { id: 'trainer', label: 'トレーナー', view: TrainerView },
   { id: 'equity', label: 'エクイティ計算', view: EquityView },
@@ -29,6 +33,7 @@ export function App() {
   useEffect(() => { if (tab !== 'glossary') window.scrollTo(0, 0); }, [tab]);
   const View = TABS.find((t) => t.id === tab)!.view;
   return (
+    <AuthProvider>
     <div className="app">
       <header className="topbar">
         <div className="brand"><h1>♠ GTO Lab</h1><span>Poker Nash Solver</span></div>
@@ -38,9 +43,11 @@ export function App() {
           ))}
         </nav>
         <div className="spacer" />
+        <AccountMenu />
         <a className="gh" href="https://github.com/ryonakamura-creator/gto-lab" target="_blank" rel="noreferrer">GitHub ↗</a>
       </header>
       <main><View /></main>
     </div>
+    </AuthProvider>
   );
 }
