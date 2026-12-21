@@ -1,9 +1,9 @@
 import { COMBO_CARDS, NUM_COMBOS, type Card } from '../engine/cards';
-import { evaluate } from '../engine/evaluator';
-import { COMBO_CLASS, NUM_CLASSES } from '../engine/range';
+import { categoryOf, evaluate, type Category } from '../engine/evaluator';
+import { COMBO_CLASS, NUM_CLASSES, classOfCards } from '../engine/range';
 import { mulberry32, type Rng } from '../engine/rng';
-import { policy, sample } from './cpu';
-import { BB, applyAction, live, options, pot, positionName, toCall, type HandState } from './holdem';
+import { PREFLOP_TOP, policy, previousAggressor, sample } from './cpu';
+import { BB, applyAction, bbSeat, live, options, pot, positionName, raisesThisStreet, toCall, type HandState } from './holdem';
 
 /**
  * プレイヤーの各アクションの EV を、CPU の戦略に対してシミュレーションで求める。
@@ -24,7 +24,47 @@ import { BB, applyAction, live, options, pot, positionName, toCall, type HandSta
 /** CPU が行動した場面の記録（行動前の状態と、選んだ選択肢の番号）。行動したのは state.toAct。 */
 export interface CpuDecision { state: HandState; choice: number }
 
-export interface OptionEv { id: string; label: string; ev: number; stdErr: number }
+export interface OptionEv {
+  id: string;
+  label: string;
+  ev: number;
+  stdErr: number;
+  /** ベット・レイズのとき: 相手が全員その場で降りた割合（フォールドエクイティ）。 */
+  foldNow?: number;
+  /** ベット・レイズのとき: 相手が降りずに続けてきた場合の平均 EV（bb）。 */
+  evIfContinued?: number;
+  /** ベット・レイズのとき: このアクションで新たに出すチップ（bb）。 */
+  putInBb?: number;
+}
+
+/** 解説を作るための、その場面の特徴。 */
+export interface Insight {
+  street: number;
+  /** 降りていない相手の人数。 */
+  opponents: number;
+  /** フロップ以降: 自分の今の役（Category）。 */
+  category?: Category;
+  /** フロップ以降: 今この瞬間に、相手の推定レンジの何割に勝っているか（相手が複数なら全員に勝っている割合の推定）。 */
+  aheadNow?: number;
+  /** ストレート・フラッシュになるカードの枚数（ターンまで）。 */
+  outs: number;
+  /** フロップ以降で最後に行動できるか（ポジションがあるか）。 */
+  inPosition: boolean;
+  /** 前のストリート（プリフロップならこのストリート）で最後にレイズしたのが自分か（主導権）。 */
+  hasInitiative: boolean;
+  /** 前のストリートで主導権を取った相手が、まだ後ろにいるか（ドンクベットの場面）。 */
+  aggressorBehind: boolean;
+  /** 残りスタック ÷ ポット（SPR）。 */
+  spr: number;
+  /** 今のポット（bb）。 */
+  potBb: number;
+  /** プリフロップ: 自分の手が全 169 種類の中で上位何割か（0 に近いほど強い）。 */
+  preflopTop: number;
+  /** プリフロップ: 誰もレイズしていない（オープンするかどうかの場面）。 */
+  unopened: boolean;
+  /** プリフロップ: 自分より後ろでまだ行動していない人数。 */
+  behind: number;
+}
 
 export interface OpponentRange {
   seat: number;
@@ -44,6 +84,7 @@ export interface Analysis {
   potOdds: number;
   ranges: OpponentRange[];
   rollouts: number;
+  insight: Insight;
 }
 
 /** 席 seat の CPU の各コンボの事後確率（未正規化）。自分の手札とボードに重なる手札は 0。 */
@@ -124,6 +165,8 @@ export function analyze(state: HandState, hero: number, history: CpuDecision[], 
   const samplers = new Map([...weights].map(([seat, w]) => [seat, buildSampler(w)]));
   const opts = options(state);
   const sums = new Float64Array(opts.length), sq = new Float64Array(opts.length);
+  // ベット・レイズで、相手が全員その場で降りた回数と、降りなかったときの合計
+  const folds = new Float64Array(opts.length), contSum = new Float64Array(opts.length);
   let eqSum = 0;
   const start = state.stacks[hero];
 
@@ -136,13 +179,23 @@ export function analyze(state: HandState, hero: number, history: CpuDecision[], 
       const end = playout(applyAction(s0, opts[k].action, rng), rng);
       const v = (end.stacks[hero] - start) / BB;
       sums[k] += v; sq[k] += v * v;
+      if (opts[k].action.type === 'raise') {
+        const foldedNow = end.done && !end.showdown && end.board.length === state.board.length && end.winners?.length === 1 && end.winners[0] === hero;
+        if (foldedNow) folds[k]++; else contSum[k] += v;
+      }
     }
   }
 
   const evs: OptionEv[] = opts.map((o, k) => {
     const mean = sums[k] / rollouts;
     const varr = Math.max(sq[k] / rollouts - mean * mean, 0);
-    return { id: o.id, label: o.label, ev: o.action.type === 'fold' ? 0 : mean, stdErr: Math.sqrt(varr / rollouts) };
+    const ev: OptionEv = { id: o.id, label: o.label, ev: o.action.type === 'fold' ? 0 : mean, stdErr: Math.sqrt(varr / rollouts) };
+    if (o.action.type === 'raise') {
+      ev.foldNow = folds[k] / rollouts;
+      ev.evIfContinued = folds[k] < rollouts ? contSum[k] / (rollouts - folds[k]) : 0;
+      ev.putInBb = (o.action.to - state.committed[hero]) / BB;
+    }
+    return ev;
   });
   const best = evs.reduce((a, b) => (b.ev > a.ev ? b : a));
   const tc = toCall(state, hero);
@@ -154,7 +207,72 @@ export function analyze(state: HandState, hero: number, history: CpuDecision[], 
     potOdds: tc > 0 ? tc / (pot(state) + tc) : 0,
     ranges: opponents.map((seat) => summarize(state, seat, weights.get(seat)!)),
     rollouts,
+    insight: insightOf(state, hero, weights),
   };
+}
+
+/** 解説用に、場面の特徴をまとめる。 */
+export function insightOf(state: HandState, hero: number, weights: Map<number, Float64Array>): Insight {
+  const hole = state.holes[hero];
+  const opps = [...weights.keys()];
+  const P = pot(state);
+  // 主導権: プリフロップは最後にレイズした人、フロップ以降は前のストリートで最後にレイズした人
+  let aggressor = -1;
+  if (state.street === 0) {
+    for (const e of state.log) if (e.street === 0 && e.action.type === 'raise') aggressor = e.player;
+  } else aggressor = previousAggressor(state);
+  // ポジション: フロップ以降はボタンに近い（ボタンから見て後ろ）ほど後で行動できる
+  const order = (seat: number) => (seat - state.button - 1 + state.n) % state.n;
+  const inPosition = opps.every((o) => order(hero) > order(o));
+  let behind = 0;
+  for (let k = 1; k < state.n; k++) {
+    const q = (hero + k) % state.n;
+    if (!state.folded[q] && !state.acted[q]) behind++;
+  }
+  const insight: Insight = {
+    street: state.street,
+    opponents: opps.length,
+    outs: 0,
+    inPosition,
+    hasInitiative: aggressor === hero,
+    aggressorBehind: state.street > 0 && aggressor >= 0 && aggressor !== hero && !state.folded[aggressor] && !state.acted[aggressor],
+    spr: state.stacks[hero] / Math.max(P, 1),
+    potBb: P / BB,
+    preflopTop: PREFLOP_TOP[classOfCards(hole[0], hole[1])],
+    unopened: state.street === 0 && raisesThisStreet(state) === 0,
+    behind: state.street === 0 && hero === bbSeat(state) ? 0 : behind,
+  };
+  if (state.board.length >= 3) {
+    const mine = evaluate([...hole, ...state.board]);
+    insight.category = categoryOf(mine);
+    // 今この瞬間に勝っている割合（相手ごとの推定レンジで重み付け）。相手が複数なら掛け合わせて「全員に勝っている」割合の目安にする。
+    const dead = new Set<Card>([...hole, ...state.board]);
+    let ahead = 1;
+    for (const w of weights.values()) {
+      let win = 0, total = 0;
+      for (let i = 0; i < NUM_COMBOS; i++) {
+        if (w[i] <= 0) continue;
+        const [a, b] = COMBO_CARDS[i];
+        if (dead.has(a) || dead.has(b)) continue;
+        const theirs = evaluate([a, b, ...state.board]);
+        win += w[i] * (mine > theirs ? 1 : mine === theirs ? 0.5 : 0);
+        total += w[i];
+      }
+      ahead *= total > 0 ? win / total : 0.5;
+    }
+    insight.aheadNow = ahead;
+    // アウツ: 次の 1 枚でストレート以上になるカード（すでにストレート以上なら数えない）
+    if (state.board.length < 5 && insight.category < 4) {
+      for (let c = 0; c < 52; c++) {
+        if (dead.has(c)) continue;
+        if (categoryOf(evaluate([...hole, ...state.board, c])) < 4) continue;
+        // ボードだけでストレート・フラッシュになるカードは、相手も同じ役になるので数えない
+        if (state.board.length === 4 && categoryOf(evaluate([...state.board, c])) >= 4) continue;
+        insight.outs++;
+      }
+    }
+  }
+  return insight;
 }
 
 function summarize(state: HandState, seat: number, w: Float64Array): OpponentRange {

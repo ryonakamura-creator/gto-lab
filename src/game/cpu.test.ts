@@ -66,3 +66,27 @@ describe('CPU styles', () => {
     expect(TUNE).toEqual(before);
   });
 });
+
+describe('CPU plays like a regular (initiative)', () => {
+  // ヘッズアップ: CPU（席 0, ボタン）がオープン、席 1（BB）がコールしてフロップへ。BB は 2 ペア。
+  const flop = () => {
+    let s = newHand(2, 100, 0, mulberry32(4), H('9c8c', 'Qh7d'));
+    s = applyAction(s, options(s).find((o) => o.id === 'open25')!.action, rng);
+    s = applyAction(s, { type: 'call' }, rng);
+    return { ...s, board: parseCards('Qd7s2c') } as HandState;
+  };
+
+  it('rarely donk bets into the preflop raiser, even with a strong hand', () => {
+    const s = flop();
+    expect(s.toAct).toBe(1);
+    expect(share(s, 'raise')).toBeLessThan(0.12);
+  });
+
+  it('check-raises a strong hand after checking', () => {
+    let s = flop();
+    s = applyAction(s, { type: 'check' }, rng);
+    s = applyAction(s, options(s).find((o) => o.id === 'b33')!.action, rng); // ボタンの C ベット
+    expect(s.toAct).toBe(1);
+    expect(share(s, 'raise')).toBeGreaterThan(0.25);
+  });
+});

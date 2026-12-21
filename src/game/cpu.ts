@@ -166,16 +166,24 @@ function playersBehind(s: HandState, p: number): number {
   return c;
 }
 
-/** 前のストリートで最後にベット/レイズしたのが p か（c ベットの判定用）。 */
-function wasLastAggressor(s: HandState, p: number): boolean {
-  if (s.street === 0) return false;
+/**
+ * 前のストリートで最後にベット/レイズした人（主導権を持っている人）。いなければ -1。
+ * プロの打ち方は「誰が主導権を持っているか」で大きく変わる（C ベット・ドンクベット・チェックレイズ）。
+ */
+export function previousAggressor(s: HandState): number {
+  if (s.street === 0) return -1;
   for (let i = s.log.length - 1; i >= 0; i--) {
     const e = s.log[i];
     if (e.street === s.street) continue;
-    if (e.street < s.street - 1) return false;
-    if (e.action.type === 'raise') return e.player === p;
+    if (e.street < s.street - 1) return -1;
+    if (e.action.type === 'raise') return e.player;
   }
-  return false;
+  return -1;
+}
+
+/** p がこのストリートですでにチェックしたか（このあとベットに直面したら、チェックレイズの場面）。 */
+function checkedThisStreet(s: HandState, p: number): boolean {
+  return s.log.some((e) => e.street === s.street && e.player === p && e.action.type === 'check');
 }
 
 /**
@@ -223,7 +231,8 @@ export function policy(s: HandState, opts: Option[], hole: readonly [Card, Card]
         pAggr = sigmoid((raisePct - t) * 30);
         const rest = 1 - pAggr;
         // リンプ: 一番乗りではほとんどしない。リンパーがいる・SB なら安く参加できるので広め。
-        const limpPct = limpers > 0 ? (isSB ? 0.45 : Math.min(0.5, openPct + 0.04 * limpers)) : isSB ? openPct * 1.5 : openPct * 1.08;
+        // プロは一番乗りではリンプしない（レイズかフォールド）。SB だけは安く参加できるので、ときどきコール。
+        const limpPct = limpers > 0 ? (isSB ? 0.45 : Math.min(0.5, openPct + 0.04 * limpers)) : isSB ? openPct * 1.5 : 0;
         pPassive = rest * sigmoid((limpPct - t) * 30);
         pFold = rest - pPassive;
       }
@@ -265,19 +274,35 @@ export function policy(s: HandState, opts: Option[], hole: readonly [Card, Card]
       (s.street >= 2 ? TUNE.lateStreet : 0);
     const pCont = sigmoid((e - required) * 16);
     let raiseShare = sigmoid((e - 0.8 - 0.02 * (k - 1)) * 18);
-    if (k === 1 && e > 0.3 && e < 0.45) raiseShare += 0.05; // たまにブラフレイズ
+    if (checkedThisStreet(s, p) && raisesNow === 1) {
+      // チェックレイズ: 主導権のない側は強い手でもいったんチェックし、相手のベットにレイズで返す。
+      // 強い手（バリュー）に加えて、1 対 1 ならときどき中くらいの手（ドローなど）でセミブラフ。
+      raiseShare = sigmoid((e - 0.77 - 0.03 * (k - 1)) * 18);
+      if (k === 1 && e > 0.4 && e < 0.55) raiseShare += 0.06;
+    } else if (k === 1 && e > 0.3 && e < 0.45) raiseShare += 0.05; // たまにブラフレイズ
     pFold = 1 - pCont;
     pAggr = pCont * Math.min(raiseShare, 1);
     pPassive = pCont - pAggr;
     target = e > 0.9 ? 2 : 0.8;
   } else {
     // チェックかベット（プリフロップの BB のオプションを含む）。
-    const value = sigmoid((e - 0.62 - 0.04 * (k - 1)) * 14);
-    const bluff = s.street > 0 && e < TUNE.bluffBelow ? TUNE.bluffFreq / k : 0;
-    const cbet = wasLastAggressor(s, p) && raisesNow === 0 ? TUNE.cbet / k : 0;
-    pAggr = Math.min(1, value + bluff + cbet * (1 - value));
+    // 相手が多いほど、ベットして得になる（コールしてくる弱い手がいる）にはより強い手が必要。
+    const value = sigmoid((e - 0.62 - 0.07 * (k - 1)) * 14);
+    const A = previousAggressor(s);
+    if (s.street > 0 && A >= 0 && A !== p && !s.folded[A] && !s.acted[A]) {
+      // ドンクベットの場面: 前のストリートで主導権を取った人が、まだ後ろで行動を待っている。
+      // プロはここでほとんどベットしない（相手の C ベットを待ち、強い手はチェックレイズで返す）。
+      pAggr = 0.03 + 0.05 * value;
+    } else {
+      const bluff = s.street > 0 && e < TUNE.bluffBelow ? TUNE.bluffFreq / k ** 1.5 : 0; // ブラフは相手が多いほど通らない
+      // C ベット: 主導権を持っている人が続けて打つ。相手が多いほど控えめ（誰かが当たっている可能性が高い）。
+      const cbet = A === p && raisesNow === 0 ? TUNE.cbet / k ** 1.5 : 0;
+      pAggr = Math.min(1, value + bluff + cbet * (1 - value));
+    }
     pPassive = 1 - pAggr;
-    target = e > 0.85 ? 0.9 : e > 0.62 ? 0.55 : 0.4;
+    // サイズは手の強さではなくストリートで決める（強い手だけ大きく打つと、サイズで手を読まれる）。
+    // フロップは小さめ、ターン・リバーは大きめ。リバーのとても強い手だけポット近くまで。
+    target = s.street <= 1 ? 0.4 : s.street === 2 ? 0.66 : e > 0.9 ? 1 : 0.75;
   }
 
   // 残りスタックがポットより小さい（SPR < 1）強い手は、ほぼオールインでよい。

@@ -1,5 +1,6 @@
 import { useState, type CSSProperties } from 'react';
 import type { Analysis } from '../../game/ev';
+import { explain, type Part } from '../../game/explain';
 import { RangeGrid } from '../RangeGrid';
 import { Term } from '../Term';
 import { sign } from './model';
@@ -32,7 +33,10 @@ export function AnalysisPanel({ a, chosenId }: { a: Analysis; chosenId?: string 
             </div>
           ))}
         </div>
-        <p className="hint">EV は<b>この CPU の戦略を相手にした場合</b>の値です（{a.rollouts.toLocaleString()} 回の<Term id="rollout">シミュレーション</Term>、この先はお互い CPU と同じ戦略でプレイすると仮定）。差が 0.3bb 未満のアクションは、誤差の範囲でほぼ同じです。</p>
+      </div>
+      <Explain a={a} />
+      <div>
+        <p className="hint" style={{ marginTop: 0 }}>EV は<b>この CPU の戦略を相手にした場合</b>の値です（{a.rollouts.toLocaleString()} 回の<Term id="rollout">シミュレーション</Term>、この先はお互い CPU と同じ戦略でプレイすると仮定）。差が 0.3bb 未満のアクションは、誤差の範囲でほぼ同じです。</p>
       </div>
       <div>
         <h3>CPU の<Term id="estimated-range">推定レンジ</Term>（{range.position}・約 {Math.round(range.combos)} コンボ相当）</h3>
@@ -45,6 +49,26 @@ export function AnalysisPanel({ a, chosenId }: { a: Analysis; chosenId?: string 
         )}
         <RangeGrid values={range.byClass} actionLabel="可能性" color="var(--series-2)" restLabel="ほぼあり得ない" widthNote="塗りの幅 = その手を持っている可能性の高さ" />
       </div>
+    </div>
+  );
+}
+
+/** 用語集へのリンクを含む文章を表示する。 */
+const Text = ({ parts }: { parts: Part[] }) => (
+  <>{parts.map((p, i) => (typeof p === 'string' ? <span key={i}>{p}</span> : <Term key={i} id={p.term}>{p.text}</Term>))}</>
+);
+
+/** なぜその選択肢が最善なのかの解説。 */
+function Explain({ a }: { a: Analysis }) {
+  const ex = explain(a);
+  const best = a.options.find((o) => o.id === a.bestId)!;
+  return (
+    <div className="explain">
+      <h3>なぜ「{best.label}」が最善？</h3>
+      <p className="explain-summary"><Text parts={ex.summary} /></p>
+      <ul>
+        {ex.points.map((p, i) => <li key={i}><Text parts={p} /></li>)}
+      </ul>
     </div>
   );
 }
