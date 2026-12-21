@@ -3,58 +3,67 @@ import { evaluate } from '../engine/evaluator';
 import { COMBO_CLASS, NUM_CLASSES } from '../engine/range';
 import { mulberry32, type Rng } from '../engine/rng';
 import { policy, sample } from './cpu';
-import { BB, applyAction, options, pot, toCall, type HandState } from './holdem';
+import { BB, applyAction, live, options, pot, positionName, toCall, type HandState } from './holdem';
 
 /**
  * プレイヤーの各アクションの EV を、CPU の戦略に対してシミュレーションで求める。
  *
- * 1. レンジ推定（ベイズ更新）: CPU が取り得る全 1326 通りの手札について、
+ * 1. レンジ推定（ベイズ更新）: 降りていない CPU それぞれについて、取り得る全 1326 通りの手札の
  *    「その手札ならこれまでの行動をとる確率」の積を重みにする。
  *    CPU の本当の手札は使わない（使うと答えを見ていることになる）。
- * 2. ロールアウト: 推定レンジから CPU の手札を引き、各アクションを実行したあと、
- *    両者が CPU と同じ戦略でハンドの最後までプレイする。これを何百回も繰り返して平均する。
- * 3. 分散削減: すべてのアクションで同じ乱数列（同じ CPU の手札・同じボード）を使う
+ * 2. ロールアウト: 推定レンジから各 CPU の手札を引き（カードが重ならないように順に）、
+ *    各アクションを実行したあと、全員が CPU と同じ戦略でハンドの最後までプレイする。
+ *    これを何百回も繰り返して平均する。
+ * 3. 分散削減: すべてのアクションで同じ乱数列（同じ相手の手札・同じボード）を使う
  *    （共通乱数法）。アクション間の EV の「差」が安定して比べやすくなる。
  *
  * EV は「このアクションのあと、手元のチップが平均でどれだけ増減するか」（bb）。
  * すでにポットに入れたチップは戻らないので、フォールドの EV は常に 0 になる。
  */
 
-/** CPU が行動した場面の記録（行動前の状態と、選んだ選択肢の番号）。 */
+/** CPU が行動した場面の記録（行動前の状態と、選んだ選択肢の番号）。行動したのは state.toAct。 */
 export interface CpuDecision { state: HandState; choice: number }
 
 export interface OptionEv { id: string; label: string; ev: number; stdErr: number }
 
+export interface OpponentRange {
+  seat: number;
+  position: string;
+  /** 推定レンジ（169 クラスごとの相対的な重み、最大 1）。 */
+  byClass: number[];
+  /** 推定レンジの実効コンボ数。 */
+  combos: number;
+}
+
 export interface Analysis {
   options: OptionEv[];
   bestId: string;
-  /** CPU の推定レンジに対する、現時点のエクイティ（オールインして最後まで見た場合の勝率）。 */
+  /** 降りていない全員の推定レンジに対する、現時点のエクイティ（全員が最後まで見た場合の取り分）。 */
   equity: number;
   /** コールに必要な勝率（ポットオッズ）。コールできない場面では 0。 */
   potOdds: number;
-  /** 推定レンジ（169 クラスごとの相対的な重み、最大 1）。 */
-  rangeByClass: number[];
-  /** 推定レンジの実効コンボ数。 */
-  rangeCombos: number;
+  ranges: OpponentRange[];
   rollouts: number;
 }
 
-/** 現在のボードと自分の手札を除いた、CPU の各コンボの事後確率（未正規化）。 */
-export function posterior(state: HandState, hero: 0 | 1, history: CpuDecision[]): Float64Array {
+/** 席 seat の CPU の各コンボの事後確率（未正規化）。自分の手札とボードに重なる手札は 0。 */
+export function posterior(state: HandState, hero: number, seat: number, history: CpuDecision[]): Float64Array {
   const w = new Float64Array(NUM_COMBOS);
   const dead = new Set<Card>([...state.holes[hero], ...state.board]);
+  const mine = history.filter((d) => d.state.toAct === seat);
   for (let i = 0; i < NUM_COMBOS; i++) {
     const [a, b] = COMBO_CARDS[i];
     if (dead.has(a) || dead.has(b)) continue;
     let p = 1;
-    for (const d of history) {
-      // その時点のボードと重なる手札はあり得ないが、現在のボードで除外済み。
+    for (const d of mine) {
       const probs = policy(d.state, options(d.state), [a, b]);
       p *= probs[d.choice];
       if (p < 1e-9) break;
     }
     w[i] = p;
   }
+  // 想定外の行動の組み合わせ（数値的に確率 0）なら、一様なレンジに戻す。
+  if (!w.some((x) => x > 0)) for (let i = 0; i < NUM_COMBOS; i++) { const [a, b] = COMBO_CARDS[i]; w[i] = dead.has(a) || dead.has(b) ? 0 : 1; }
   return w;
 }
 
@@ -70,26 +79,49 @@ function buildSampler(w: Float64Array) {
   };
 }
 
-/** 両者が CPU の戦略でハンドの最後までプレイする。 */
+/** 全員が CPU の戦略でハンドの最後までプレイする。 */
 export function playout(s: HandState, rng: Rng): HandState {
   let cur = s;
-  for (let guard = 0; !cur.done && guard < 64; guard++) {
+  for (let guard = 0; !cur.done && guard < 200; guard++) {
     const opts = options(cur);
     cur = applyAction(cur, opts[sample(policy(cur, opts), rng)].action, rng);
   }
   return cur;
 }
 
-export function analyze(state: HandState, hero: 0 | 1, history: CpuDecision[], rollouts = 300, seed = 1): Analysis {
-  const w = posterior(state, hero, history);
-  let total = w.reduce((a, b) => a + b, 0);
-  if (total === 0) {
-    // 想定外の行動の組み合わせ（数値的に確率 0）なら、一様なレンジに戻す。
-    const dead = new Set<Card>([...state.holes[hero], ...state.board]);
-    for (let i = 0; i < NUM_COMBOS; i++) { const [a, b] = COMBO_CARDS[i]; w[i] = dead.has(a) || dead.has(b) ? 0 : 1; }
-    total = w.reduce((a, b) => a + b, 0);
+/**
+ * 相手の手札を推定レンジから引いた「あり得る世界」を 1 つ作る。
+ * 降りていない相手は事後確率から、降りた相手は残りのカードから一様に引く
+ * （降りた人の本当の手札も、プレイヤーには見えないので使わない）。
+ */
+function sampleWorld(state: HandState, hero: number, samplers: Map<number, (r: Rng) => number>, rng: Rng): HandState {
+  const used = new Set<Card>([...state.holes[hero], ...state.board]);
+  const holes = state.holes.map((h) => [h[0], h[1]] as [Card, Card]);
+  for (let seat = 0; seat < state.n; seat++) {
+    if (seat === hero) continue;
+    const pick = samplers.get(seat);
+    let combo: readonly [Card, Card] | undefined;
+    for (let tries = 0; pick && tries < 60; tries++) {
+      const c = COMBO_CARDS[pick(rng)];
+      if (!used.has(c[0]) && !used.has(c[1])) { combo = c; break; }
+    }
+    if (!combo) {
+      // 降りた人、またはレンジが他の人と重なって引けなかった場合は、残りのカードから一様に。
+      let a: Card, b: Card;
+      do a = (rng() * 52) | 0; while (used.has(a));
+      do b = (rng() * 52) | 0; while (used.has(b) || b === a);
+      combo = [a, b];
+    }
+    used.add(combo[0]); used.add(combo[1]);
+    holes[seat] = [combo[0], combo[1]];
   }
-  const pick = buildSampler(w);
+  return { ...state, holes };
+}
+
+export function analyze(state: HandState, hero: number, history: CpuDecision[], rollouts = 300, seed = 1): Analysis {
+  const opponents = live(state).filter((i) => i !== hero);
+  const weights = new Map(opponents.map((seat) => [seat, posterior(state, hero, seat, history)]));
+  const samplers = new Map([...weights].map(([seat, w]) => [seat, buildSampler(w)]));
   const opts = options(state);
   const sums = new Float64Array(opts.length), sq = new Float64Array(opts.length);
   let eqSum = 0;
@@ -97,8 +129,7 @@ export function analyze(state: HandState, hero: 0 | 1, history: CpuDecision[], r
 
   for (let r = 0; r < rollouts; r++) {
     const rs = mulberry32(seed * 7919 + r);
-    const [a, b] = COMBO_CARDS[pick(rs)];
-    const s0: HandState = { ...state, holes: (hero === 0 ? [state.holes[0], [a, b]] : [[a, b], state.holes[1]]) as HandState['holes'] };
+    const s0 = sampleWorld(state, hero, samplers, rs);
     eqSum += runoutEquity(s0, hero, rs);
     for (let k = 0; k < opts.length; k++) {
       const rng = mulberry32(seed * 104729 + r); // 共通乱数: 全アクションで同じ乱数列
@@ -114,32 +145,42 @@ export function analyze(state: HandState, hero: 0 | 1, history: CpuDecision[], r
     return { id: o.id, label: o.label, ev: o.action.type === 'fold' ? 0 : mean, stdErr: Math.sqrt(varr / rollouts) };
   });
   const best = evs.reduce((a, b) => (b.ev > a.ev ? b : a));
-
-  const byClass = new Array<number>(NUM_CLASSES).fill(0);
-  const counts = new Array<number>(NUM_CLASSES).fill(0);
-  for (let i = 0; i < NUM_COMBOS; i++) { byClass[COMBO_CLASS[i]] += w[i]; counts[COMBO_CLASS[i]]++; }
-  for (let c = 0; c < NUM_CLASSES; c++) byClass[c] /= counts[c];
-  const max = Math.max(...byClass);
   const tc = toCall(state, hero);
-  const maxW = Math.max(...w);
 
   return {
     options: evs,
     bestId: best.id,
     equity: eqSum / rollouts,
     potOdds: tc > 0 ? tc / (pot(state) + tc) : 0,
-    rangeByClass: byClass.map((x) => (max > 0 ? x / max : 0)),
-    rangeCombos: maxW > 0 ? total / maxW : 0,
+    ranges: opponents.map((seat) => summarize(state, seat, weights.get(seat)!)),
     rollouts,
   };
 }
 
-/** 残りのボードをランダムに配ったときの勝ち（1）・引き分け（0.5）・負け（0）。 */
-function runoutEquity(s: HandState, hero: 0 | 1, rng: Rng): number {
-  const used = new Set<Card>([...s.holes[0], ...s.holes[1], ...s.board]);
+function summarize(state: HandState, seat: number, w: Float64Array): OpponentRange {
+  const byClass = new Array<number>(NUM_CLASSES).fill(0);
+  const counts = new Array<number>(NUM_CLASSES).fill(0);
+  for (let i = 0; i < NUM_COMBOS; i++) { byClass[COMBO_CLASS[i]] += w[i]; counts[COMBO_CLASS[i]]++; }
+  for (let c = 0; c < NUM_CLASSES; c++) byClass[c] /= counts[c];
+  const max = Math.max(...byClass);
+  const maxW = Math.max(...w);
+  const total = w.reduce((a, b) => a + b, 0);
+  return {
+    seat,
+    position: positionName(state, seat),
+    byClass: byClass.map((x) => (max > 0 ? x / max : 0)),
+    combos: maxW > 0 ? total / maxW : 0,
+  };
+}
+
+/** 残りのボードをランダムに配ったときの、降りていない全員の中での取り分（勝ち 1、2 人で分ければ 0.5）。 */
+function runoutEquity(s: HandState, hero: number, rng: Rng): number {
+  const used = new Set<Card>([...s.holes.flat(), ...s.board]);
   const board = [...s.board];
   while (board.length < 5) { const c = (rng() * 52) | 0; if (!used.has(c)) { used.add(c); board.push(c); } }
-  const h = evaluate([...s.holes[hero], ...board]);
-  const v = evaluate([...s.holes[hero === 0 ? 1 : 0], ...board]);
-  return h > v ? 1 : h === v ? 0.5 : 0;
+  const players = live(s);
+  const scores = players.map((i) => evaluate([...s.holes[i], ...board]));
+  const top = Math.max(...scores);
+  const h = scores[players.indexOf(hero)];
+  return h === top ? 1 / scores.filter((x) => x === top).length : 0;
 }
