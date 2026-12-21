@@ -9,6 +9,20 @@ RSpec.describe Decision do
       expect(described_class.classify(street: 0, hero_button: true, to_call_bb: 5, pot_bb: 10.5)).to eq "preflop_vs_3bet"
     end
 
+    it "レイズ回数が分かればそれでプリフロップを分類する（多人数）" do
+      c = ->(to_call, raises) { described_class.classify(street: 0, hero_button: false, to_call_bb: to_call, pot_bb: 4.5, raises_before: raises, players_in_hand: 5) }
+      expect(c.(1, 0)).to eq "preflop_unopened"
+      expect(c.(0, 0)).to eq "preflop_bb_vs_limp"
+      expect(c.(2.5, 1)).to eq "preflop_vs_open"
+      expect(c.(9, 2)).to eq "preflop_vs_3bet"
+    end
+
+    it "フロップ以降は 3 人以上ならマルチウェイとして分ける" do
+      expect(described_class.classify(street: 1, hero_button: false, to_call_bb: 2, pot_bb: 8, players_in_hand: 3)).to eq "flop_facing_bet_multiway"
+      expect(described_class.classify(street: 1, hero_button: false, to_call_bb: 2, pot_bb: 8, players_in_hand: 2)).to eq "flop_facing_bet"
+      expect(Decision::SPOT_LABELS["river_first_multiway"]).to eq "リバー: 先に行動（相手のベットなし）（3 人以上）"
+    end
+
     it "フロップ以降はベットに直面しているかで分ける" do
       expect(described_class.classify(street: 2, hero_button: false, to_call_bb: 0, pot_bb: 10)).to eq "turn_first"
       expect(described_class.classify(street: 3, hero_button: true, to_call_bb: 4, pot_bb: 14)).to eq "river_facing_bet"

@@ -289,7 +289,7 @@ export function PlayView() {
 /** テーブルの楕円の上に席を並べる。あなたは常に一番下で、そこから時計回り。 */
 function seatStyle(n: number, p: number): CSSProperties {
   const angle = Math.PI / 2 + ((p - HERO + n) % n) * ((2 * Math.PI) / n);
-  return { left: `${50 + 42 * Math.cos(angle)}%`, top: `${50 + 39 * Math.sin(angle)}%` };
+  return { left: `${50 + 42 * Math.cos(angle)}%`, top: `${50 + 36 * Math.sin(angle)}%` };
 }
 
 function Seat({ state, p, reveal, handName }: { state: HandState; p: number; reveal: boolean; handName: string }) {

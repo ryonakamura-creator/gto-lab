@@ -2,8 +2,9 @@ module Api
   class HandsController < ApplicationController
     before_action :authenticate!
 
-    HAND_FIELDS = %i[stack_bb net_bb hero_button hero_cards cpu_cards board result showdown played_at].freeze
-    DECISION_FIELDS = %i[street board hole_cards hero_button pot_bb to_call_bb chosen_id chosen_label equity pot_odds].freeze
+    HAND_FIELDS = %i[stack_bb net_bb hero_button players hero_position hero_cards cpu_cards board result showdown played_at].freeze
+    DECISION_FIELDS = %i[street board hole_cards hero_button pot_bb to_call_bb players_in_hand position raises_before
+                         chosen_id chosen_label equity pot_odds].freeze
 
     def index
       hands = current_user.hand_records.recent.includes(:decisions).limit(params.fetch(:limit, 20).to_i.clamp(1, 100))

@@ -8,17 +8,21 @@ class Decision < ApplicationRecord
   GRADES = %w[best close mistake].freeze
 
   # 場面の種類と、画面に出す日本語名
+  POSTFLOP_LABELS = { "first" => "先に行動（相手のベットなし）", "facing_bet" => "ベットに対して" }.freeze
+  STREET_LABELS = { "flop" => "フロップ", "turn" => "ターン", "river" => "リバー" }.freeze
+
   SPOT_LABELS = {
-    "preflop_sb_first" => "プリフロップ: SB の最初の行動",
-    "preflop_bb_vs_limp" => "プリフロップ: BB（相手がリンプ）",
+    "preflop_unopened" => "プリフロップ: 誰もレイズしていない（参加するか）",
+    "preflop_sb_first" => "プリフロップ: SB の最初の行動", # 2 人対戦のみだった頃のデータ用
+    "preflop_bb_vs_limp" => "プリフロップ: BB（リンプされた）",
     "preflop_vs_open" => "プリフロップ: オープンレイズに対して",
     "preflop_vs_3bet" => "プリフロップ: 3bet 以上に対して",
-    "flop_first" => "フロップ: 先に行動（相手のベットなし）",
-    "flop_facing_bet" => "フロップ: ベットに対して",
-    "turn_first" => "ターン: 先に行動（相手のベットなし）",
-    "turn_facing_bet" => "ターン: ベットに対して",
-    "river_first" => "リバー: 先に行動（相手のベットなし）",
-    "river_facing_bet" => "リバー: ベットに対して"
+    **STREET_LABELS.flat_map do |street, s_label|
+      POSTFLOP_LABELS.flat_map do |kind, k_label|
+        [["#{street}_#{kind}", "#{s_label}: #{k_label}"],
+         ["#{street}_#{kind}_multiway", "#{s_label}: #{k_label}（3 人以上）"]]
+      end
+    end.to_h
   }.freeze
 
   # これ未満の EV 差は、シミュレーション誤差を考えて「ほぼ最善」とみなす
@@ -34,22 +38,29 @@ class Decision < ApplicationRecord
 
   scope :unreviewed_mistakes, -> { where(grade: "mistake", reviewed_at: nil).order(ev_loss: :desc) }
 
-  def self.classify(street:, hero_button:, to_call_bb:, pot_bb:)
+  # 場面の種類を決める。raises_before（そのストリートで判断前にあったレイズ回数）があればそれを使い、
+  # ない古いデータ（2 人対戦のみの頃）はポットの大きさから推定する。
+  def self.classify(street:, hero_button:, to_call_bb:, pot_bb:, raises_before: nil, players_in_hand: 2)
     to_call = to_call_bb.to_f
+    if street.zero? && !raises_before.nil?
+      return to_call.zero? ? "preflop_bb_vs_limp" : "preflop_unopened" if raises_before.zero?
+      return raises_before == 1 ? "preflop_vs_open" : "preflop_vs_3bet"
+    end
     if street.zero?
       return "preflop_sb_first" if hero_button && to_call == 0.5 && pot_bb.to_f == 1.5
       return "preflop_bb_vs_limp" if to_call.zero?
       # BB が直面するオープンは、ポットが小さい（〜8bb）。それより大きければ 3bet 以上。
       return pot_bb.to_f <= 8 ? "preflop_vs_open" : "preflop_vs_3bet"
     end
-    "#{STREETS[street]}_#{to_call.positive? ? 'facing_bet' : 'first'}"
+    spot = "#{STREETS[street]}_#{to_call.positive? ? 'facing_bet' : 'first'}"
+    players_in_hand.to_i > 2 ? "#{spot}_multiway" : spot
   end
 
   def spot_label = SPOT_LABELS[spot_type]
 
   def as_json(*)
     {
-      id:, street:, street_name: STREETS[street], board:, hole_cards:, hero_button:,
+      id:, street:, street_name: STREETS[street], board:, hole_cards:, hero_button:, players_in_hand:, position:,
       pot_bb: pot_bb.to_f, to_call_bb: to_call_bb.to_f,
       chosen_id:, chosen_label:, best_id:, best_label:,
       chosen_ev: chosen_ev.to_f, best_ev: best_ev.to_f, ev_loss: ev_loss.to_f,
@@ -75,7 +86,9 @@ class Decision < ApplicationRecord
     self.chosen_ev = chosen["ev"].to_f
     self.chosen_label ||= chosen["label"]
     self.ev_loss = [best_ev - chosen_ev, 0].max
-    self.spot_type = self.class.classify(street:, hero_button:, to_call_bb:, pot_bb:) if street && !hero_button.nil?
+    if street && !hero_button.nil?
+      self.spot_type = self.class.classify(street:, hero_button:, to_call_bb:, pot_bb:, raises_before:, players_in_hand:)
+    end
     self.grade = grade_for(best, chosen)
   end
 
