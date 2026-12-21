@@ -1,5 +1,6 @@
 import type { Card } from '../engine/cards';
 import type { EquityResult } from '../engine/equity';
+import type { CpuStyle } from '../game/cpu';
 import type { Analysis, CpuDecision } from '../game/ev';
 import type { HandState } from '../game/holdem';
 import type { CfrVariant } from '../solver/cfr';
@@ -53,8 +54,8 @@ class SolverClient {
   }
 
   /** 対戦中の 1 場面について、各アクションの EV と推定レンジを計算する。 */
-  analyze(state: HandState, hero: 0 | 1, history: CpuDecision[], rollouts = 2500, seed = 1): Promise<Analysis> {
-    return this.call({ type: 'analyze', state, hero, history, rollouts, seed });
+  analyze(state: HandState, hero: number, history: CpuDecision[], rollouts = 2500, seed = 1, style: CpuStyle = 'loose'): Promise<Analysis> {
+    return this.call({ type: 'analyze', state, hero, history, rollouts, seed, style });
   }
 
   kuhn(iterations: number, variant: CfrVariant): Promise<KuhnResult> {

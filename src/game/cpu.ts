@@ -111,6 +111,31 @@ export const TUNE = {
   cbet: 0.3,
 };
 
+/**
+ * CPU のタイプ。
+ * - standard: 上の値そのまま。強いプレイヤーに近く、プリフロップでよく降りる。
+ * - loose: 練習向け。参加する手が広く、降りにくいので、フロップ・ターン・リバーまで進みやすい。
+ *   （5 人のセルフプレイで、フロップに進む割合 41% → 60%、ショーダウン 10% → 25%）
+ */
+export type CpuStyle = 'loose' | 'standard';
+const STANDARD_TUNE = structuredClone(TUNE);
+export const CPU_STYLES: Record<CpuStyle, { label: string; tune: Partial<typeof TUNE> }> = {
+  loose: {
+    label: 'よく参加する（練習向け）',
+    tune: {
+      openPct: [1, 0.62, 0.52, 0.4, 0.32, 0.28],
+      defendHU: 0.75, defendBB: 0.62, defendSB: 0.36, coldCall: 0.32, vs3bet: 0.28, cold3bet: 0.07,
+      callBase: 0.3, callSlope: 0.1, lateStreet: 0, bigPot: 0.02,
+    },
+  },
+  standard: { label: 'リアル（よく降りる）', tune: {} },
+};
+
+/** CPU のタイプを切り替える（画面とワーカーの両方で、同じタイプを設定してから使う）。 */
+export function setCpuStyle(style: CpuStyle): void {
+  Object.assign(TUNE, structuredClone(STANDARD_TUNE), structuredClone(CPU_STYLES[style].tune));
+}
+
 /** 選択肢ごとのサイズ（ポットに対する上乗せ額の比率）。パッシブな選択肢は 0。 */
 function sizeRatio(s: HandState, o: Option): number {
   if (o.action.type !== 'raise') return 0;

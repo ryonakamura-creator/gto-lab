@@ -1,5 +1,6 @@
 import type { Card } from '../engine/cards';
 import type { Analysis, CpuDecision } from '../game/ev';
+import type { CpuStyle } from '../game/cpu';
 import type { HandState } from '../game/holdem';
 import type { EquityResult } from '../engine/equity';
 import type { CfrVariant } from '../solver/cfr';
@@ -19,7 +20,7 @@ export type WorkerRequest =
   | { id: number; type: 'pushfold'; params: PushFoldParams }
   | { id: number; type: 'equity'; players: SerializablePlayer[]; board: Card[]; iterations: number }
   | { id: number; type: 'kuhn'; iterations: number; variant: CfrVariant }
-  | { id: number; type: 'analyze'; state: HandState; hero: 0 | 1; history: CpuDecision[]; rollouts: number; seed: number };
+  | { id: number; type: 'analyze'; state: HandState; hero: number; history: CpuDecision[]; rollouts: number; seed: number; style: CpuStyle };
 
 export type WorkerResponse =
   | { id: number; type: 'progress'; iteration: number; value: number }
