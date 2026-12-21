@@ -1,5 +1,6 @@
 /// <reference lib="webworker" />
 import { computeEquity, type PlayerInput } from '../engine/equity';
+import { setCpuStyle } from '../game/cpu';
 import { analyze } from '../game/ev';
 import { CfrPlusSolver, expectedValue } from '../solver/cfr';
 import { kuhnTree } from '../solver/kuhn';
@@ -32,6 +33,8 @@ self.onmessage = (e: MessageEvent<WorkerRequest>) => {
         break;
       }
       case 'analyze': {
+        // 推定レンジもロールアウトも CPU の戦略を使うので、画面と同じタイプにそろえる
+        setCpuStyle(req.style);
         post({ id: req.id, type: 'analyze', result: analyze(req.state, req.hero, req.history, req.rollouts, req.seed) });
         break;
       }

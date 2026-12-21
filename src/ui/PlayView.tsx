@@ -4,7 +4,7 @@ import { categoryOf, evaluate } from '../engine/evaluator';
 
 const HAND_NAMES_JA = ['ハイカード', 'ワンペア', 'ツーペア', 'スリーカード', 'ストレート', 'フラッシュ', 'フルハウス', 'フォーカード', 'ストレートフラッシュ'];
 import { mulberry32, randomSeed } from '../engine/rng';
-import { policy, sample } from '../game/cpu';
+import { CPU_STYLES, policy, sample, setCpuStyle, type CpuStyle } from '../game/cpu';
 import type { Analysis, CpuDecision } from '../game/ev';
 import { BB, MAX_PLAYERS, STREET_NAMES, applyAction, describeAction, fmtBb, live, newHand, options, positionName, pot, raisesThisStreet, toCall, type HandState } from '../game/holdem';
 import { saveHand, type HandDto } from '../api/client';
@@ -74,6 +74,10 @@ export function PlayView() {
   const rng = useRef(mulberry32(randomSeed()));
   const [stackBb, setStackBb] = useState(100);
   const [players, setPlayers] = useState(5);
+  const [cpuStyle, setCpuStyleState] = useState<CpuStyle>(() => {
+    setCpuStyle('loose');
+    return 'loose';
+  });
   const [reveal, setReveal] = useState<'after' | 'always'>('after');
   const [game, setGame] = useState<Game>(() => ({ state: newHand(5, 100, 1, rng.current), history: [], decisions: [], handNo: 1 }));
   const [analysis, setAnalysis] = useState<Analysis | null>(null);
@@ -102,9 +106,9 @@ export function PlayView() {
     if (!heroTurn) return;
     setAnalysis(null);
     let alive = true;
-    solver.analyze(s, HERO, game.history, rolloutsFor(live(s).length - 1), (game.handNo * 31 + s.log.length) >>> 0).then((a) => { if (alive) setAnalysis(a); });
+    solver.analyze(s, HERO, game.history, rolloutsFor(live(s).length - 1), (game.handNo * 31 + s.log.length) >>> 0, cpuStyle).then((a) => { if (alive) setAnalysis(a); });
     return () => { alive = false; };
-  }, [s, heroTurn, game.history, game.handNo]);
+  }, [s, heroTurn, game.history, game.handNo, cpuStyle]);
 
   // ハンド終了時に成績を記録する（1 ハンドにつき 1 回）。
   useEffect(() => {
@@ -168,6 +172,7 @@ export function PlayView() {
           <li>「答え合わせ」モードでは、行動したあとに<b>最善手と、どれだけ損したか</b>が出ます。「常に表示」にすると、ボタンに EV が表示された状態で考えられます。</li>
           <li>ハンドが終わると、そのハンドのすべての判断を振り返れます。右側の<b>相手ごとの推定レンジ</b>と<Term id="potodds">ポットオッズ</Term>も、判断の参考にしてください。</li>
           <li>CPU は<Term id="position">ポジション</Term>によって参加する手の広さを変えます（前のポジションほどタイト）。人数が多いほど、強い手でないと勝ちにくくなります。</li>
+          <li><b>CPU のタイプ</b>は 2 つ。「よく参加する（練習向け）」は参加する手が広く降りにくいので、ターン・リバーまで進む場面をたくさん練習できます。「リアル（よく降りる）」は強いプレイヤーに近く、プリフロップで降りることが多くなります。</li>
         </ol>
         <p>EV は「このアクションのあと、チップが平均でどれだけ増減するか」です。フォールドは常に 0bb なので、<b>プラスなら降りるより得、マイナスなら降りた方がまし</b>という意味になります。</p>
       </details>
@@ -177,6 +182,18 @@ export function PlayView() {
           <label htmlFor="players">人数</label>
           <select id="players" value={players} onChange={(e) => { const v = Number(e.target.value); setPlayers(v); nextHand(stackBb, v); }}>
             {Array.from({ length: MAX_PLAYERS - 1 }, (_, i) => i + 2).map((v) => <option key={v} value={v}>{v === 2 ? '2 人（ヘッズアップ）' : `${v} 人`}</option>)}
+          </select>
+        </div>
+        <div className="field">
+          <label htmlFor="cpu-style">CPU のタイプ</label>
+          <select id="cpu-style" value={cpuStyle} onChange={(e) => {
+            // 推定レンジはこれまでの行動を CPU の戦略で読み解くので、途中で変えずに次のハンドから切り替える
+            const v = e.target.value as CpuStyle;
+            setCpuStyle(v);
+            setCpuStyleState(v);
+            nextHand();
+          }}>
+            {(Object.keys(CPU_STYLES) as CpuStyle[]).map((k) => <option key={k} value={k}>{CPU_STYLES[k].label}</option>)}
           </select>
         </div>
         <div className="field">

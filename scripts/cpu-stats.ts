@@ -11,13 +11,15 @@
  *   npx tsx scripts/cpu-stats.ts [players=6] [hands=20000]
  */
 import { mulberry32 } from '../src/engine/rng';
-import { TUNE, policy, sample } from '../src/game/cpu';
+import { TUNE, policy, sample, setCpuStyle, type CpuStyle } from '../src/game/cpu';
 import { BB, STREET_NAMES, applyAction, newHand, options, pot, positionName, raisesThisStreet, toCall } from '../src/game/holdem';
 
 const n = Number(process.argv[2] ?? 6);
 const N = Number(process.argv[3] ?? 20000);
 const rng = mulberry32(7);
 // 例: TUNE='{"callBase":0.42}' npx tsx scripts/cpu-stats.ts でパラメータを試せる
+// 例: STYLE=loose npx tsx scripts/cpu-stats.ts 5 で練習向けのタイプを測れる
+if (process.env.STYLE) setCpuStyle(process.env.STYLE as CpuStyle);
 if (process.env.TUNE) Object.assign(TUNE, JSON.parse(process.env.TUNE));
 
 const vpip = new Array(n).fill(0), pfr = new Array(n).fill(0), profit = new Array(n).fill(0);

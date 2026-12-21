@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { parseCards, type Card } from '../engine/cards';
 import { mulberry32 } from '../engine/rng';
-import { policy } from './cpu';
+import { TUNE, policy, setCpuStyle } from './cpu';
 import { analyze } from './ev';
 import { BB, applyAction, newHand, options, pot, type HandState } from './holdem';
 
@@ -46,6 +46,25 @@ describe('CPU policy', () => {
     }
     expect(folds / total).toBeLessThan(0.45);
     expect(folds / total).toBeGreaterThan(0.15); // 降りなさすぎ（何でもコール）でもない
+  });
+});
+
+describe('CPU styles', () => {
+  it('loose defends the BB against an open more often, and standard restores the defaults', () => {
+    const before = structuredClone(TUNE);
+    // 5 人: BTN（席 0）がオープンし、SB が降りて BB（席 2）の番。BB は Q4o
+    let s = newHand(5, 100, 0, rng, H('Ah2c', 'Kd3s', 'Qh4d', 'Jc8d', '9s7h'));
+    s = applyAction(s, { type: 'fold' }, rng); // UTG
+    s = applyAction(s, { type: 'fold' }, rng); // CO
+    s = applyAction(s, options(s).find((o) => o.id === 'open25')!.action, rng); // BTN
+    s = applyAction(s, { type: 'fold' }, rng); // SB
+    expect(s.toAct).toBe(2);
+    const standard = 1 - share(s, 'fold');
+    setCpuStyle('loose');
+    const loose = 1 - share(s, 'fold');
+    setCpuStyle('standard');
+    expect(loose).toBeGreaterThan(standard + 0.2);
+    expect(TUNE).toEqual(before);
   });
 });
 
