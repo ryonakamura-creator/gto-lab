@@ -8,7 +8,11 @@
 役判定エンジン・エクイティ計算・ナッシュ均衡ソルバー・トレーナーをすべて TypeScript で書き、正しさを数学的に検証できる形でテストしています。
 バックエンドは **Ruby on Rails（API モード）+ PostgreSQL** で、ログインしたユーザーの全ハンドを保存し、苦手な場面の分析と復習問題を提供します。
 
-![Solver](docs/screenshot-solver.jpg)
+| CPU 対戦（5 人・各アクションの EV と相手ごとの推定レンジ） | 成績分析（苦手な場面を損失の大きい順に） |
+|---|---|
+| ![CPU 対戦](docs/screenshot-play.jpg) | ![成績分析](docs/screenshot-analysis.jpg) |
+
+![ソルバー](docs/screenshot-solver.jpg)
 
 ## 構成（どこで何が動くか）
 
@@ -65,7 +69,7 @@ flowchart LR
 - **データ設計**: `users` → `hand_records` → `decisions`。1 ハンドと全判断を 1 トランザクションで保存し、1 つでも不正なら丸ごと保存しない。送られてくるのは「各アクションの EV の一覧」と「選んだアクション」だけで、最善手・損失・場面の種類・評価はそこから**サーバー側で導出**して保存する（[decision.rb](backend/app/models/decision.rb)）。シミュレーション自体はサーバーでは行わない（制約は下の「既知の制約」を参照）。
 - **集計は DB 側で**: 苦手な場面の集計は `GROUP BY` と集計関数で PostgreSQL に任せる（[stats_query.rb](backend/app/services/stats_query.rb)）。よく使う検索には複合インデックスと、「未復習のミス」だけを対象にした**部分インデックス**を張っている。
 - **機密情報の検査**: gitleaks で全コミット履歴を CI で検査（[secret-scan.yml](.github/workflows/secret-scan.yml)）。`master.key` などの秘密鍵は `.gitignore` で除外し、本番は環境変数で渡す前提。
-- **テスト**: RSpec + FactoryBot で 21 個。認証、トークン失効、トランザクションのロールバック、集計の正しさ、**他人のデータに触れないこと**を確認。
+- **テスト**: RSpec + FactoryBot で 30 個。認証、トークン失効、トランザクションのロールバック、集計の正しさ、**他人のデータに触れないこと**を確認。
 
 ### 4. 高速な役判定（[evaluator.ts](src/engine/evaluator.ts)）
 - カードを整数（`rank*4+suit`）で表し、スートごとの 13bit マスクと事前計算したストレート表で判定。ホットループでメモリ確保ゼロ。
@@ -79,7 +83,7 @@ flowchart LR
 
 ## 正しさの検証（テスト）
 
-フロントエンドは `npm test` で 42 個、バックエンドは RSpec で 21 個のテストが走り、GitHub Actions で毎回実行しています（ゲームエンジン・CPU・EV 計算、用語集のリンク切れ検出を含む）。数値の「それっぽさ」ではなく、**理論値・既知の厳密値との一致**を確認しています。
+フロントエンドは `npm test` で 52 個、バックエンドは RSpec で 30 個のテストが走り、GitHub Actions で毎回実行しています（ゲームエンジン・CPU・EV 計算、用語集のリンク切れ検出を含む）。数値の「それっぽさ」ではなく、**理論値・既知の厳密値との一致**を確認しています。
 
 | 対象 | 検証内容 |
 |---|---|
@@ -91,8 +95,9 @@ flowchart LR
 ## 既知の制約とトレードオフ
 
 - **EV の値はクライアントが計算したもの**: サーバーは EV の一覧から最善手や損失を導くだけで、EV そのものが正しいかは検証していません。改ざんされても影響するのはその人自身の成績だけなので、サーバー負荷とのトレードオフとして許容しています。ランキングなど他人と比べる機能を作るなら、サーバー側で再計算（または抜き取り検証）が必要です。
-- **トークンを localStorage に保存している**: 実装が単純な反面、XSS があるとトークンを盗まれます。React の自動エスケープに頼り、`dangerouslySetInnerHTML` は使っていません。より安全にするなら、HttpOnly Cookie ＋ CSRF 対策、または Content-Security-Policy の導入が次の改善です。
+- **トークンを localStorage に保存している**: 実装が単純な反面、XSS があるとトークンを盗まれます。React の自動エスケープに頼り、`dangerouslySetInnerHTML` は使っていません。対策として、本番ビルドには Content-Security-Policy を入れ、外部スクリプトの読み込みと、自分のオリジン（と設定した API）以外への通信を禁止しています（[vite.config.ts](vite.config.ts)）。さらに安全にするなら、HttpOnly Cookie ＋ CSRF 対策に移すのが次の改善です。
 - **表示する EV は「この CPU 相手」の EV**: CPU の戦略は GTO ではないので、EV が最大の手が GTO の正解とは限りません。
+- **CORS は有効にしていない**: フロントエンドは同じオリジンのプロキシ経由で API を呼ぶので不要です。`origins "*"` のような広い許可は入れていません（[cors.rb](backend/config/initializers/cors.rb)）。
 - **Rails は未デプロイ**: 公開デモはフロントエンドのみで、バックエンドはローカルまたは Codespaces で動かします。
 
 ## アーキテクチャ

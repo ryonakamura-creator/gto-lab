@@ -1,0 +1,41 @@
+import { formatCards } from '../../engine/cards';
+import { STREET_NAMES } from '../../game/holdem';
+import { grade, sign, type Decision } from './model';
+
+/** 1 回の判断の答え合わせ（最善手との差）。 */
+export function Feedback({ d }: { d: Decision }) {
+  const g = grade(d);
+  return (
+    <div className={`feedback ${g.kind === 'best' ? 'good' : g.kind === 'close' ? 'ok' : 'bad'}`}>
+      <div className="title">{g.kind === 'best' ? '✓ 最善のアクション' : g.kind === 'close' ? '△ ほぼ最善（誤差の範囲）' : '✗ もっと良いアクションがありました'}</div>
+      <div className="num">
+        あなた: {d.chosenLabel}（EV {sign(g.chosen.ev)}bb） · 最善: {g.best.label}（EV {sign(g.best.ev)}bb）
+        {g.loss > 0.005 && <> · 損失 <b>{g.loss.toFixed(2)}bb</b></>}
+      </div>
+    </div>
+  );
+}
+
+/** ハンド終了後の振り返り（そのハンドの全判断）。 */
+export function Review({ decisions }: { decisions: Decision[] }) {
+  if (!decisions.length) return <p className="sub">このハンドではあなたの判断はありませんでした。</p>;
+  return (
+    <table className="data">
+      <thead><tr><th>場面</th><th>あなたの選択</th><th>最善</th><th style={{ textAlign: 'right' }}>損失</th><th /></tr></thead>
+      <tbody>
+        {decisions.map((d, i) => {
+          const g = grade(d);
+          return (
+            <tr key={i}>
+              <td>{STREET_NAMES[d.street]} {d.board.length ? formatCards(d.board) : ''}</td>
+              <td>{d.chosenLabel} <span className="muted">({sign(g.chosen.ev)})</span></td>
+              <td>{g.best.label} <span className="muted">({sign(g.best.ev)})</span></td>
+              <td className="n">{g.loss.toFixed(2)}bb</td>
+              <td>{g.kind === 'best' ? '✓' : g.kind === 'close' ? '△' : '✗'}</td>
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
+  );
+}
