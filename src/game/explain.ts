@@ -68,7 +68,10 @@ export function explain(a: Analysis): Explanation {
   // ---------- 1. 今の手の状況 ----------
   if (ins.street === 0) {
     const top = Math.max(1, Math.round(ins.preflopTop * 100));
-    const p: Part[] = [`あなたの手は、169 種類の手の中で上位 ${top}% の強さです。`];
+    // 上位 50% より下の手は「下位 何%」と言った方が伝わる（「上位 71%」は弱い手だと分かりにくい）
+    const p: Part[] = [top <= 50
+      ? `あなたの手は、169 種類の手の中で上位 ${top}% に入る強さです。`
+      : `あなたの手は、169 種類の手の中で下位 ${Math.max(1, 100 - top)}% に入る弱い手です。`];
     if (ins.unopened && ins.behind > 0 && ins.preflopTop <= 0.1) {
       p.push('強い手なので、後ろに人が残っていても積極的に参加できます。');
     } else if (ins.unopened && ins.behind > 0) {

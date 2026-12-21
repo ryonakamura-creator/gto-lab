@@ -132,3 +132,15 @@ describe('explain: bluff break-even', () => {
     expect(text(analysis(opts(0.15), 'b33', { aheadNow: 0.1, category: 0 }))).toContain('この先のストリートで相手が降りる分');
   });
 });
+
+describe('explain: preflop hand strength wording', () => {
+  const pre = (preflopTop: number) => text(analysis(
+    [{ id: 'fold', label: 'フォールド', ev: 0, stdErr: 0 }, { id: 'call', label: 'コール 1bb', ev: -0.4, stdErr: 0.1 }],
+    'fold', { street: 0, unopened: true, behind: 3, preflopTop }, { equity: 0.24, potOdds: 0.4 },
+  ));
+  it('strong hands are described as top X%', () => expect(pre(0.12)).toContain('上位 12% に入る強さ'));
+  it('weak hands are described as bottom X%', () => {
+    expect(pre(0.71)).toContain('下位 29% に入る弱い手');
+    expect(pre(0.71)).not.toContain('上位 71%');
+  });
+});
