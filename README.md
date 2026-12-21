@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/ryonakamura-creator/gto-lab/actions/workflows/ci.yml/badge.svg)](https://github.com/ryonakamura-creator/gto-lab/actions/workflows/ci.yml)
 
-**デモ: https://ryonakamura-creator.github.io/gto-lab/**（フロントエンドのみ。成績分析以外の全機能が動きます）
+**デモ: [ryonakamura-creator.github.io/gto-lab](https://ryonakamura-creator.github.io/gto-lab/)**（フロントエンドのみ。成績分析以外の全機能が動きます）
 
 ポーカーの GTO（ゲーム理論最適）戦略を、**外部ライブラリなしでゼロから実装した** CFR ソルバーで計算し、学習できる Web アプリです。
 役判定エンジン・エクイティ計算・ナッシュ均衡ソルバー・トレーナーをすべて TypeScript で書き、正しさを数学的に検証できる形でテストしています。
