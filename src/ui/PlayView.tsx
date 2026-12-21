@@ -6,7 +6,7 @@ const HAND_NAMES_JA = ['ハイカード', 'ワンペア', 'ツーペア', 'ス�
 import { mulberry32, randomSeed } from '../engine/rng';
 import { policy, sample } from '../game/cpu';
 import type { Analysis, CpuDecision } from '../game/ev';
-import { BB, STREET_NAMES, applyAction, describeAction, fmtBb, newHand, options, pot, toCall, type HandState } from '../game/holdem';
+import { BB, MAX_PLAYERS, STREET_NAMES, applyAction, describeAction, fmtBb, live, newHand, options, positionName, pot, raisesThisStreet, toCall, type HandState } from '../game/holdem';
 import { saveHand, type HandDto } from '../api/client';
 import { useAuth } from './auth';
 import { solver } from '../workers/client';
@@ -14,9 +14,10 @@ import { PlayingCard } from './PlayingCard';
 import { RangeGrid } from './RangeGrid';
 import { Term } from './Term';
 
-const HERO = 0 as const;
-const CPU = 1 as const;
-const ROLLOUTS = 2500;
+const HERO = 0;
+/** 残っている相手が多いほど 1 回のシミュレーションが重いので、回数を減らして待ち時間をそろえる。 */
+const rolloutsFor = (opponents: number) => (opponents <= 1 ? 2500 : opponents === 2 ? 1500 : 1000);
+const seatName = (s: { n: number; button: number }, seat: number) => (seat === HERO ? 'あなた' : `CPU${seat}`) + `（${positionName(s, seat)}）`;
 
 interface Decision {
   street: number;
@@ -25,6 +26,11 @@ interface Decision {
   chosenLabel: string;
   potBb: number;
   toCallBb: number;
+  /** 判断した時点で降りていなかった人数（自分を含む）。 */
+  playersInHand: number;
+  position: string;
+  /** このストリートで、判断の前にあったレイズ（ベット）の回数。 */
+  raisesBefore: number;
   analysis: Analysis;
 }
 interface Game { state: HandState; history: CpuDecision[]; decisions: Decision[]; handNo: number }
@@ -50,12 +56,12 @@ export function grade(d: Decision): { loss: number; kind: 'best' | 'close' | 'mi
 /** Rails に送る形に変換する（カードは "AhKd" 形式の文字列）。 */
 function toHandDto(s: HandState, decisions: Decision[], stackBb: number, net: number): HandDto {
   return {
-    stack_bb: stackBb, net_bb: Math.round(net * 100) / 100, hero_button: s.button === HERO,
-    hero_cards: formatCards(s.holes[HERO]), cpu_cards: s.showdown ? formatCards(s.holes[CPU]) : null, board: formatCards(s.board),
-    result: s.winner === HERO ? 'win' : s.winner === CPU ? 'lose' : 'split', showdown: !!s.showdown, log: s.log,
+    stack_bb: stackBb, net_bb: Math.round(net * 100) / 100, hero_button: s.button === HERO, players: s.n, hero_position: positionName(s, HERO),
+    hero_cards: formatCards(s.holes[HERO]), cpu_cards: s.showdown ? live(s).filter((i) => i !== HERO).map((i) => formatCards(s.holes[i])).join(' ') : null, board: formatCards(s.board),
+    result: net > 0 ? 'win' : net < 0 || !s.winners?.includes(HERO) ? 'lose' : 'split', showdown: !!s.showdown, log: s.log,
     decisions: decisions.map((d) => ({
       street: d.street, board: formatCards(d.board), hole_cards: formatCards(s.holes[HERO]), hero_button: s.button === HERO,
-      pot_bb: d.potBb, to_call_bb: d.toCallBb, chosen_id: d.chosenId, chosen_label: d.chosenLabel,
+      pot_bb: d.potBb, to_call_bb: d.toCallBb, players_in_hand: d.playersInHand, position: d.position, raises_before: d.raisesBefore, chosen_id: d.chosenId, chosen_label: d.chosenLabel,
       equity: d.analysis.equity, pot_odds: d.analysis.potOdds,
       options: d.analysis.options.map((o) => ({ id: o.id, label: o.label, ev: Math.round(o.ev * 1000) / 1000, stdErr: Math.round(o.stdErr * 1000) / 1000 })),
     })),
@@ -67,8 +73,9 @@ const sign = (v: number, digits = 2) => `${v >= 0 ? '+' : ''}${v.toFixed(digits)
 export function PlayView() {
   const rng = useRef(mulberry32(randomSeed()));
   const [stackBb, setStackBb] = useState(100);
+  const [players, setPlayers] = useState(5);
   const [reveal, setReveal] = useState<'after' | 'always'>('after');
-  const [game, setGame] = useState<Game>(() => ({ state: newHand(100, CPU, rng.current), history: [], decisions: [], handNo: 1 }));
+  const [game, setGame] = useState<Game>(() => ({ state: newHand(5, 100, 1, rng.current), history: [], decisions: [], handNo: 1 }));
   const [analysis, setAnalysis] = useState<Analysis | null>(null);
   const [stats, setStats] = useState<Stats>(loadStats);
   const counted = useRef(0);
@@ -81,12 +88,12 @@ export function PlayView() {
 
   // CPU の手番: 少し待ってから戦略に従って行動する。
   useEffect(() => {
-    if (s.done || s.toAct !== CPU) return;
+    if (s.done || s.toAct === HERO) return;
     const t = setTimeout(() => {
       const opts = options(s);
       const choice = sample(policy(s, opts), rng.current);
       setGame((g) => (g.state !== s ? g : { ...g, state: applyAction(s, opts[choice].action, rng.current), history: [...g.history, { state: s, choice }] }));
-    }, 650);
+    }, s.n > 3 ? 450 : 650);
     return () => clearTimeout(t);
   }, [s]);
 
@@ -95,7 +102,7 @@ export function PlayView() {
     if (!heroTurn) return;
     setAnalysis(null);
     let alive = true;
-    solver.analyze(s, HERO, game.history, ROLLOUTS, (game.handNo * 31 + s.log.length) >>> 0).then((a) => { if (alive) setAnalysis(a); });
+    solver.analyze(s, HERO, game.history, rolloutsFor(live(s).length - 1), (game.handNo * 31 + s.log.length) >>> 0).then((a) => { if (alive) setAnalysis(a); });
     return () => { alive = false; };
   }, [s, heroTurn, game.history, game.handNo]);
 
@@ -125,18 +132,20 @@ export function PlayView() {
     if (!heroTurn || !analysis) return;
     const opt = options(s).find((o) => o.id === id);
     if (!opt) return;
-    const decision: Decision = { street: s.street, board: [...s.board], chosenId: id, chosenLabel: opt.label, potBb: pot(s) / BB, toCallBb: toCall(s, HERO) / BB, analysis };
+    const decision: Decision = { street: s.street, board: [...s.board], chosenId: id, chosenLabel: opt.label, potBb: pot(s) / BB, toCallBb: toCall(s, HERO) / BB,
+      playersInHand: live(s).length, position: positionName(s, HERO), raisesBefore: raisesThisStreet(s), analysis };
     setGame((g) => ({ ...g, state: applyAction(s, opt.action, rng.current), decisions: [...g.decisions, decision] }));
   }, [heroTurn, analysis, s]);
 
-  const nextHand = useCallback((depth = stackBb) => {
+  const nextHand = useCallback((depth = stackBb, n = players) => {
     setAnalysis(null);
     setSaveStatus('');
     setGame((g) => {
-      const button = g.state.button === HERO ? CPU : HERO;
-      return { state: newHand(depth, button, rng.current), history: [], decisions: [], handNo: g.handNo + 1 };
+      // ボタンは時計回りに 1 つずつ回る（人数を変えたときは、あなたの右隣から）。
+      const button = g.state.n === n ? (g.state.button + 1) % n : n - 1;
+      return { state: newHand(n, depth, button, rng.current), history: [], decisions: [], handNo: g.handNo + 1 };
     });
-  }, [stackBb]);
+  }, [stackBb, players]);
 
   const lastDecision = game.decisions[game.decisions.length - 1];
   // 「答え合わせ」モードでは、行動する前は分析を隠し、行動後に直前の判断の分析を表示する。
@@ -146,25 +155,33 @@ export function PlayView() {
   const evOf = (id: string) => analysis?.options.find((o) => o.id === id);
 
   const heroHandName = s.board.length >= 3 ? HAND_NAMES_JA[categoryOf(evaluate([...s.holes[HERO], ...s.board]))] : '';
-  const cpuHandName = s.done && s.showdown ? HAND_NAMES_JA[categoryOf(evaluate([...s.holes[CPU], ...s.board]))] : '';
+  const handNameOf = (seat: number) => (s.done && s.showdown && !s.folded[seat] ? HAND_NAMES_JA[categoryOf(evaluate([...s.holes[seat], ...s.board]))] : '');
+  const net = s.stacks[HERO] - Math.round(stackBb * BB);
 
   return (
     <div className="stack">
       <details className="guide" open={stats.hands < 2}>
         <summary>CPU 対戦モードの使い方</summary>
         <ol>
-          <li>CPU と 1 対 1 で<Term id="nolimit">ノーリミット</Term>・<Term id="holdem">ホールデム</Term>を打ちます。毎ハンド、選んだ<Term id="stack">スタック</Term>からスタートし、<Term id="button">ボタン</Term>は交代します。</li>
+          <li>CPU を相手に 2〜6 人で<Term id="nolimit">ノーリミット</Term>・<Term id="holdem">ホールデム</Term>を打ちます。毎ハンド、全員が選んだ<Term id="stack">スタック</Term>からスタートし、<Term id="button">ボタン</Term>は時計回りに回ります。</li>
           <li>あなたの番になると、コンピュータが<b>各アクションの <Term id="ev">EV</Term></b> を計算します（CPU の行動から<Term id="estimated-range">相手のレンジを推定</Term>し、数千回シミュレーション）。</li>
           <li>「答え合わせ」モードでは、行動したあとに<b>最善手と、どれだけ損したか</b>が出ます。「常に表示」にすると、ボタンに EV が表示された状態で考えられます。</li>
-          <li>ハンドが終わると、そのハンドのすべての判断を振り返れます。右側の<b>相手の推定レンジ</b>と<Term id="potodds">ポットオッズ</Term>も、判断の参考にしてください。</li>
+          <li>ハンドが終わると、そのハンドのすべての判断を振り返れます。右側の<b>相手ごとの推定レンジ</b>と<Term id="potodds">ポットオッズ</Term>も、判断の参考にしてください。</li>
+          <li>CPU は<Term id="position">ポジション</Term>によって参加する手の広さを変えます（前のポジションほどタイト）。人数が多いほど、強い手でないと勝ちにくくなります。</li>
         </ol>
         <p>EV は「このアクションのあと、チップが平均でどれだけ増減するか」です。フォールドは常に 0bb なので、<b>プラスなら降りるより得、マイナスなら降りた方がまし</b>という意味になります。</p>
       </details>
 
       <div className="controls">
         <div className="field">
+          <label htmlFor="players">人数</label>
+          <select id="players" value={players} onChange={(e) => { const v = Number(e.target.value); setPlayers(v); nextHand(stackBb, v); }}>
+            {Array.from({ length: MAX_PLAYERS - 1 }, (_, i) => i + 2).map((v) => <option key={v} value={v}>{v === 2 ? '2 人（ヘッズアップ）' : `${v} 人`}</option>)}
+          </select>
+        </div>
+        <div className="field">
           <label htmlFor="depth">スタート時のスタック</label>
-          <select id="depth" value={stackBb} onChange={(e) => { const v = Number(e.target.value); setStackBb(v); nextHand(v); }}>
+          <select id="depth" value={stackBb} onChange={(e) => { const v = Number(e.target.value); setStackBb(v); nextHand(v, players); }}>
             {[20, 40, 100, 200].map((v) => <option key={v} value={v}>{v}bb</option>)}
           </select>
         </div>
@@ -179,20 +196,21 @@ export function PlayView() {
 
       <div className="play-grid">
         <div className="stack">
-          <section className="poker-table">
-            <Seat name="CPU" state={s} p={CPU} reveal={!!(s.done && s.showdown)} handName={cpuHandName} />
+          <section className={`poker-table n${s.n}`}>
+            {Array.from({ length: s.n }, (_, seat) => (
+              <Seat key={seat} state={s} p={seat} reveal={seat === HERO || !!(s.done && s.showdown && !s.folded[seat])} handName={seat === HERO ? heroHandName : handNameOf(seat)} />
+            ))}
             <div className="center">
               <div className="cards">
                 {[0, 1, 2, 3, 4].map((i) => (s.board[i] !== undefined ? <PlayingCard key={i} card={s.board[i]} small /> : <div key={i} className="pcard sm slot" />))}
               </div>
               <div className="pot">ポット <b>{fmtBb(pot(s))}</b> · {STREET_NAMES[s.street]}</div>
             </div>
-            <Seat name="あなた" state={s} p={HERO} reveal handName={heroHandName} />
           </section>
 
           {heroTurn && (
             <section className="actions">
-              {!analysis && <div className="hint">EV を計算中…（{ROLLOUTS.toLocaleString()} 回シミュレーション）</div>}
+              {!analysis && <div className="hint">EV を計算中…（{rolloutsFor(live(s).length - 1).toLocaleString()} 回シミュレーション）</div>}
               <div className="row">
                 {opts.map((o) => {
                   const ev = evOf(o.id);
@@ -214,9 +232,12 @@ export function PlayView() {
 
           {s.done && (
             <section className="panel">
-              <h2>{s.winner === HERO ? `勝ち +${fmtBb(s.stacks[HERO] - Math.round(stackBb * BB))}` : s.winner === CPU ? `負け −${fmtBb(Math.round(stackBb * BB) - s.stacks[HERO])}` : '引き分け（チョップ）'}</h2>
+              <h2>{net > 0 ? `勝ち +${fmtBb(net)}` : net < 0 ? `負け −${fmtBb(-net)}` : '±0'}</h2>
               <p className="sub">
-                {s.showdown ? <>ショーダウン: あなた {formatCards(s.holes[HERO])}（{heroHandName}） vs CPU {formatCards(s.holes[CPU])}（{cpuHandName}）</> : s.winner === HERO ? 'CPU がフォールドしました。' : 'あなたがフォールドしました。'}
+                {s.showdown
+                  ? <>ショーダウン: {live(s).map((i) => `${i === HERO ? 'あなた' : `CPU${i}`} ${formatCards(s.holes[i])}（${handNameOf(i)}）`).join(' / ')}。</>
+                  : <>ほかの全員がフォールドしました。</>}
+                {s.winners && <> ポットを取ったのは {s.winners.map((i) => (i === HERO ? 'あなた' : `CPU${i}`)).join('・')}。</>}
               </p>
               <Review decisions={game.decisions} />
               <div className="row" style={{ marginTop: 12 }}>
@@ -235,9 +256,9 @@ export function PlayView() {
             <h3>アクション履歴</h3>
             <ol>
               {s.log.map((e, i) => (
-                <li key={i}><span className="muted">{STREET_NAMES[e.street]}</span> <b>{e.player === HERO ? 'あなた' : 'CPU'}</b> {describeAction(e)}</li>
+                <li key={i}><span className="muted">{STREET_NAMES[e.street]}</span> <b>{seatName(s, e.player)}</b> {describeAction(e)}</li>
               ))}
-              {!s.log.length && <li className="muted">ブラインド: {s.button === HERO ? 'あなた SB 0.5bb / CPU BB 1bb' : 'CPU SB 0.5bb / あなた BB 1bb'}</li>}
+              {!s.log.length && <li className="muted">ブラインド: SB 0.5bb / BB 1bb</li>}
             </ol>
           </section>
         </div>
@@ -265,14 +286,24 @@ export function PlayView() {
   );
 }
 
-function Seat({ name, state, p, reveal, handName }: { name: string; state: HandState; p: 0 | 1; reveal: boolean; handName: string }) {
+/** テーブルの楕円の上に席を並べる。あなたは常に一番下で、そこから時計回り。 */
+function seatStyle(n: number, p: number): CSSProperties {
+  const angle = Math.PI / 2 + ((p - HERO + n) % n) * ((2 * Math.PI) / n);
+  return { left: `${50 + 42 * Math.cos(angle)}%`, top: `${50 + 39 * Math.sin(angle)}%` };
+}
+
+function Seat({ state, p, reveal, handName }: { state: HandState; p: number; reveal: boolean; handName: string }) {
   const isButton = state.button === p;
   const toAct = !state.done && state.toAct === p;
+  const lastAct = [...state.log].reverse().find((e) => e.player === p && e.street === state.street);
+  const won = state.done && state.winners?.includes(p);
   return (
-    <div className={`seat${toAct ? ' active' : ''}`}>
-      <div className="cards">{state.holes[p].map((c, i) => <PlayingCard key={i} card={c} hidden={!reveal} />)}</div>
+    <div className={`seat${p === HERO ? ' hero' : ''}${toAct ? ' active' : ''}${state.folded[p] ? ' folded' : ''}${won ? ' won' : ''}`} style={seatStyle(state.n, p)}>
+      <div className="cards">{state.holes[p].map((c, i) => <PlayingCard key={i} card={c} hidden={!reveal} small={p !== HERO} />)}</div>
       <div className="seat-info">
-        <b>{name}</b>{isButton && <span className="dealer" title="ボタン（SB）">D</span>}
+        <b>{p === HERO ? 'あなた' : `CPU${p}`}</b> <span className="pos">{positionName(state, p)}</span>{isButton && <span className="dealer" title="ボタン">D</span>}
+        {state.folded[p] && <div className="muted" style={{ fontSize: 12 }}>フォールド</div>}
+        {!state.folded[p] && lastAct && !state.done && <div className="last-act">{describeAction(lastAct)}</div>}
         <div className="num">残り {fmtBb(state.stacks[p])}</div>
         {state.committed[p] > 0 && !state.done && <div className="bet num">ベット {fmtBb(state.committed[p])}</div>}
         {handName && <div className="muted" style={{ fontSize: 12 }}>{handName}</div>}
@@ -283,10 +314,12 @@ function Seat({ name, state, p, reveal, handName }: { name: string; state: HandS
 
 function AnalysisPanel({ a, chosenId }: { a: Analysis; chosenId?: string }) {
   const max = Math.max(...a.options.map((o) => Math.abs(o.ev)), 0.5);
+  const [rangeSeat, setRangeSeat] = useState<number | null>(null);
+  const range = a.ranges.find((r) => r.seat === rangeSeat) ?? a.ranges[0];
   return (
     <div className="stack" style={{ gap: 14 }}>
       <div className="stats">
-        <div className="stat"><div className="k"><Term id="equity">勝率</Term>（推定レンジ相手）</div><div className="v">{(a.equity * 100).toFixed(0)}<small>%</small></div></div>
+        <div className="stat"><div className="k"><Term id="equity">勝率</Term>（{a.ranges.length > 1 ? `残り ${a.ranges.length} 人の` : ''}推定レンジ相手）</div><div className="v">{(a.equity * 100).toFixed(0)}<small>%</small></div></div>
         <div className="stat"><div className="k"><Term id="potodds">必要な勝率</Term></div><div className="v">{a.potOdds ? (a.potOdds * 100).toFixed(0) : '—'}<small>{a.potOdds ? '%' : ''}</small></div></div>
       </div>
       {a.potOdds > 0 && (
@@ -309,8 +342,15 @@ function AnalysisPanel({ a, chosenId }: { a: Analysis; chosenId?: string }) {
         <p className="hint">EV は<b>この CPU の戦略を相手にした場合</b>の値です（{a.rollouts.toLocaleString()} 回の<Term id="rollout">シミュレーション</Term>、この先はお互い CPU と同じ戦略でプレイすると仮定）。差が 0.3bb 未満のアクションは、誤差の範囲でほぼ同じです。</p>
       </div>
       <div>
-        <h3>CPU の<Term id="estimated-range">推定レンジ</Term>（約 {Math.round(a.rangeCombos)} コンボ相当）</h3>
-        <RangeGrid values={a.rangeByClass} actionLabel="可能性" color="var(--series-2)" restLabel="ほぼあり得ない" widthNote="塗りの幅 = その手を持っている可能性の高さ" />
+        <h3>CPU の<Term id="estimated-range">推定レンジ</Term>（{range.position}・約 {Math.round(range.combos)} コンボ相当）</h3>
+        {a.ranges.length > 1 && (
+          <div className="seg wrap" style={{ marginBottom: 10 }}>
+            {a.ranges.map((r) => (
+              <button key={r.seat} aria-pressed={r.seat === range.seat} onClick={() => setRangeSeat(r.seat)}>CPU{r.seat}（{r.position}）</button>
+            ))}
+          </div>
+        )}
+        <RangeGrid values={range.byClass} actionLabel="可能性" color="var(--series-2)" restLabel="ほぼあり得ない" widthNote="塗りの幅 = その手を持っている可能性の高さ" />
       </div>
     </div>
   );
