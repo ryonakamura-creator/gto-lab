@@ -171,6 +171,13 @@ ANTHROPIC_API_KEY=sk-ant-... docker compose up -d
 docker compose exec api bin/rails coach:eval   # AI コーチの精度を測る（API の料金がかかります）
 ```
 
+### サーバーに公開する（Render ＋ Neon、どちらも無料プラン）
+
+- **データベース**: [Neon](https://neon.com/) で Postgres を作り、接続文字列（コネクションプーリングなしの `postgresql://...?sslmode=require`）を控える。
+- **Rails API**: [Render](https://render.com/) の「New → Blueprint」でこのリポジトリを選ぶと、[render.yaml](render.yaml) のとおりに [backend/Dockerfile](backend/Dockerfile) でビルドされる。`DATABASE_URL` に Neon の接続文字列を入れる（`SECRET_KEY_BASE` は自動生成）。起動のたびに `db:prepare` でマイグレーションを当てる。
+- **画面**: GitHub のリポジトリの Settings → Variables に `API_URL`（Render の URL）を入れると、GitHub Pages 版がその API を使う。CORS は `FRONTEND_ORIGIN`（GitHub Pages のオリジン）1 つだけを許可する。
+- Render の無料プランは 15 分アクセスがないと止まるので、最初のアクセスは起動に 1 分ほどかかる（画面は最大 90 秒待つ）。
+
 ### GitHub Codespaces で動かす
 
 リポジトリの「Code」→「Codespaces」→「Create codespace on main」を押すと、ブラウザ上の開発環境でフロントエンドと Rails が自動で起動します（[.devcontainer](.devcontainer)）。追加のサービス登録は不要です。

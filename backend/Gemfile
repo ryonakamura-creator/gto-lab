@@ -6,6 +6,8 @@ gem "rails", "~> 8.0.5"
 gem "pg", "~> 1.5"
 gem "puma", ">= 5.0"
 gem "bcrypt", "~> 3.1.7"
+# 公開版（GitHub Pages）の画面から API を呼ぶためのオリジン許可
+gem "rack-cors", "~> 3.0"
 # AI コーチ（Claude API）
 gem "anthropic", "~> 2.24"
 gem "bootsnap", require: false

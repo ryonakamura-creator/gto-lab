@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { answerReview, fetchReviews, fetchStats, type SavedDecision, type Stats } from '../api/client';
+import { answerReview, fetchReviews, fetchStats, isRemoteApi, type SavedDecision, type Stats } from '../api/client';
 import { CoachPanel } from './CoachPanel';
 import { parseCards } from '../engine/cards';
 import { STREET_NAMES } from '../game/holdem';
@@ -25,7 +25,7 @@ export function AnalysisView() {
   }, []);
   useEffect(() => { if (user) void load(); }, [user, load]);
 
-  if (backend === 'checking') return <section className="panel"><p className="sub">サーバーに接続しています…</p></section>;
+  if (backend === 'checking') return <section className="panel"><p className="sub">サーバーに接続しています…{isRemoteApi && '（しばらく使われていないと、サーバーの起動に 1 分ほどかかります）'}</p></section>;
   if (backend === 'offline') {
     return (
       <section className="panel">
