@@ -72,6 +72,11 @@ GEM
       securerandom (>= 0.3)
       tzinfo (~> 2.0, >= 2.0.5)
       uri (>= 0.13.1)
+    anthropic (2.24.0)
+      base64 (~> 0.1)
+      connection_pool (>= 2, < 4)
+      opentelemetry-api (>= 1.2.4, < 2)
+      standardwebhooks (~> 1.0)
     base64 (0.3.0)
     bcrypt (3.1.22)
     benchmark (0.5.0)
@@ -147,6 +152,8 @@ GEM
       racc (~> 1.4)
     nokogiri (1.19.7-x86_64-linux-musl)
       racc (~> 1.4)
+    opentelemetry-api (1.12.0)
+      logger
     pg (1.7.1)
     pg (1.7.1-aarch64-linux)
     pg (1.7.1-aarch64-linux-musl)
@@ -236,6 +243,8 @@ GEM
       rspec-support (~> 3.13)
     rspec-support (3.13.8)
     securerandom (0.4.1)
+    standardwebhooks (1.4.2)
+      base64 (~> 0.3.0)
     thor (1.5.0)
     timeout (0.6.1)
     tsort (0.2.0)
@@ -261,6 +270,7 @@ PLATFORMS
   x86_64-linux-musl
 
 DEPENDENCIES
+  anthropic (~> 2.24)
   bcrypt (~> 3.1.7)
   bootsnap
   debug

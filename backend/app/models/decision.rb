@@ -65,7 +65,7 @@ class Decision < ApplicationRecord
       chosen_id:, chosen_label:, best_id:, best_label:,
       chosen_ev: chosen_ev.to_f, best_ev: best_ev.to_f, ev_loss: ev_loss.to_f,
       equity:, pot_odds:, options:, spot_type:, spot_label:, grade:,
-      reviewed_at:, review_correct:
+      reviewed_at:, review_correct:, coach:
     }
   end
 

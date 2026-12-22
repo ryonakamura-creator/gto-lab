@@ -67,6 +67,7 @@ export const saveHand = (hand: HandDto) => request('POST', '/hands', { hand });
 export interface SavedDecision extends DecisionDto {
   id: number; street_name: string; best_id: string; best_label: string; chosen_ev: number; best_ev: number; ev_loss: number;
   spot_type: string; spot_label: string; grade: 'best' | 'close' | 'mistake';
+  coach?: CoachResult | null;
 }
 export interface Stats {
   summary: { hands: number; net_bb: number; bb_per_100: number; decisions: number; avg_ev_loss: number; good_rate: number; unreviewed_mistakes: number };
@@ -77,3 +78,19 @@ export const fetchStats = () => request<Stats>('GET', '/stats');
 export const fetchReviews = () => request<SavedDecision[]>('GET', '/reviews');
 export const answerReview = (id: number, choiceId: string) =>
   request<{ correct: boolean; loss: number; decision: SavedDecision }>('PATCH', `/reviews/${id}`, { choice_id: choiceId });
+
+/** AI コーチの解説。数字は GTO Lab の計算結果と照合済みで、合わなかったときは本文（answer）を返さない。 */
+export interface CoachAnswer {
+  verdict: string;
+  best_action_id: string;
+  points: { text: string; figures: { fact: string; value: number }[] }[];
+  tip: string;
+}
+export interface CoachResult {
+  status: 'verified' | 'rejected';
+  answer: CoachAnswer | null;
+  problems: string[];
+  attempts: number;
+  model: string;
+}
+export const askCoach = (decisionId: number) => request<CoachResult>('POST', `/decisions/${decisionId}/coach`);

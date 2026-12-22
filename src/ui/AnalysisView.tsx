@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { answerReview, fetchReviews, fetchStats, type SavedDecision, type Stats } from '../api/client';
+import { CoachPanel } from './CoachPanel';
 import { parseCards } from '../engine/cards';
 import { STREET_NAMES } from '../game/holdem';
 import { useAuth } from './auth';
@@ -148,6 +149,7 @@ function ReviewQuiz({ items, onDone }: { items: SavedDecision[]; onDone: () => v
         <div className={`feedback ${result.correct ? 'good' : 'bad'}`} style={{ marginTop: 12 }}>
           <b>{result.correct ? '正解！' : `まだ最善ではありません（−${result.loss.toFixed(2)}bb）`}</b>
           <span className="muted"> 最善: {d.best_label}（{sign(d.best_ev)}bb） ・ 前回のあなた: {d.chosen_label}（{sign(d.chosen_ev)}bb）</span>
+          <CoachPanel key={d.id} decision={d} />
           <div className="row" style={{ marginTop: 10 }}>
             <button className="btn" onClick={() => { setResult(null); onDone(); }}>次の問題</button>
           </div>

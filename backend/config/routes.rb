@@ -7,5 +7,8 @@ Rails.application.routes.draw do
     resources :hands, only: %i[index create]
     get "stats", to: "stats#show"
     resources :reviews, only: %i[index update]
+    resources :decisions, only: [] do
+      resource :coach, only: :create
+    end
   end
 end

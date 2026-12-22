@@ -6,7 +6,7 @@
 
 ポーカーの GTO（ゲーム理論最適）戦略を、**外部ライブラリなしでゼロから実装した** CFR ソルバーで計算し、学習できる Web アプリです。
 役判定エンジン・エクイティ計算・ナッシュ均衡ソルバー・トレーナーをすべて TypeScript で書き、正しさを数学的に検証できる形でテストしています。
-バックエンドは **Ruby on Rails（API モード）+ PostgreSQL** で、ログインしたユーザーの全ハンドを保存し、苦手な場面の分析と復習問題を提供します。
+バックエンドは **Ruby on Rails（API モード）+ PostgreSQL** で、ログインしたユーザーの全ハンドを保存し、苦手な場面の分析と復習問題を提供します。復習では、計算結果と数字を照合した **AI コーチ（Claude）** の解説も読めます。
 
 | CPU 対戦（5 人・各アクションの EV と相手ごとの推定レンジ） | 成績分析（苦手な場面を損失の大きい順に） |
 |---|---|
@@ -37,7 +37,7 @@ flowchart LR
 | 画面 | 内容 |
 |---|---|
 | **CPU対戦** | CPU を相手に **2〜6 人**のノーリミットホールデムを最後までプレイ（ポジションごとにレンジを変える CPU、サイドポット対応）。自分の番ごとに**全アクションの EV**、残っている CPU **それぞれの推定レンジ**、推定レンジに対する勝率、ポットオッズに加えて、**「なぜそれが最善か」の解説**（バリューかブラフか、相手が何 % 降りるか、ブラフの損益分岐点、アウツ、主導権など）を表示。「答え合わせ」モードでは行動後に最善手と損失を表示し、ハンド終了後に全判断を振り返れる |
-| **成績分析**（Rails） | ログインすると CPU 対戦の全ハンド・全判断をサーバーに保存。場面の種類（「BB でオープンに対して」「リバーでベットに対して」など）ごとに EV の損失を SQL で集計し、**伸びしろの大きい順に苦手な場面**を表示。ミスした場面を損失の大きい順に**復習問題**として出し直す |
+| **成績分析**（Rails） | ログインすると CPU 対戦の全ハンド・全判断をサーバーに保存。場面の種類（「BB でオープンに対して」「リバーでベットに対して」など）ごとに EV の損失を SQL で集計し、**伸びしろの大きい順に苦手な場面**を表示。ミスした場面を損失の大きい順に**復習問題**として出し直し、答えたあとに **AI コーチ（Claude）** に「なぜその手が最善か」を聞ける |
 | **ソルバー** | ヘッズアップ Push/Fold のナッシュ均衡を、任意のスタック・アンティで計算。13×13 グリッドで混合戦略・各アクションの EV を表示し、exploitability の収束をグラフ化 |
 | **トレーナー** | ランダムなハンド・スタック・ポジションで出題。GTO との EV 差（bb）で採点し、成績をローカルに保存。キーボード操作（F / J / Space）対応 |
 | **エクイティ計算** | 2〜6 人、ハンドまたはレンジ表記（`TT+, AQs+, A5s-A2s, KQo:0.5`）、ボード指定に対応。小さい木は全列挙で厳密計算、それ以外は標準誤差つきモンテカルロ |
@@ -71,21 +71,30 @@ flowchart LR
 - **データ設計**: `users` → `hand_records` → `decisions`。1 ハンドと全判断を 1 トランザクションで保存し、1 つでも不正なら丸ごと保存しない。送られてくるのは「各アクションの EV の一覧」と「選んだアクション」だけで、最善手・損失・場面の種類・評価はそこから**サーバー側で導出**して保存する（[decision.rb](backend/app/models/decision.rb)）。シミュレーション自体はサーバーでは行わない（制約は下の「既知の制約」を参照）。
 - **集計は DB 側で**: 苦手な場面の集計は `GROUP BY` と集計関数で PostgreSQL に任せる（[stats_query.rb](backend/app/services/stats_query.rb)）。よく使う検索には複合インデックスと、「未復習のミス」だけを対象にした**部分インデックス**を張っている。
 - **機密情報の検査**: gitleaks で全コミット履歴を CI で検査（[secret-scan.yml](.github/workflows/secret-scan.yml)）。`master.key` などの秘密鍵は `.gitignore` で除外し、本番は環境変数で渡す前提。
-- **テスト**: RSpec + FactoryBot で 30 個。認証、トークン失効、トランザクションのロールバック、集計の正しさ、**他人のデータに触れないこと**を確認。
+- **テスト**: RSpec + FactoryBot で 48 個。認証、トークン失効、トランザクションのロールバック、集計の正しさ、**他人のデータに触れないこと**、AI コーチの検証を確認。
 
-### 4. 高速な役判定（[evaluator.ts](src/engine/evaluator.ts)）
+### 4. AI コーチ：LLM の答えを数字で検証する（[backend/app/services/coach](backend/app/services/coach)）
+復習で答えたあと、Claude（`claude-opus-5-6`）に「なぜその手が最善か」を中級者向けに解説させます。LLM はもっともらしい数字を作ってしまうことがあるので、**LLM には計算させず、出てきた数字はすべて照合する**作りにしました。
+- **事実だけを渡す**（[facts.rb](backend/app/services/coach/facts.rb)）: 各選択肢の EV・推定勝率・必要勝率・ポットなど、GTO Lab が計算済みの数字を `ev:call = -2.0bb` のようなキーつきの「事実」として渡し、それ以外の数字は使わないよう指示する。
+- **答えの形を決める**: 解説は strict なツール入力（JSON スキーマ）で受け取り、理由ごとに「使った数字と、その元になった事実のキー」を申告させる。
+- **機械的に照合する**（[check.rb](backend/app/services/coach/check.rb)）: ① 挙げた最善手がシミュレーションの最善手と同じか、② 申告した数字が事実と一致するか、③ 文中の「〜bb」「〜%」がすべて事実か事実どうしの差（EV の差、勝率と必要勝率の差）で説明できるか、を確かめる。全角数字や丸め（30.49% →「約 30%」）は許す。
+- **1 回だけ書き直させる**（[explainer.rb](backend/app/services/coach/explainer.rb)）: 食い違いがあれば、何が違うかを `tool_result`（`is_error: true`）で返して書き直させる。それでも合わなければ**本文は画面に出さず**、合わなかった点だけを見せる。
+- **コストと安全**: 解説は判断ごとに DB に保存し、同じ場面では API を呼ばない。1 人 1 時間 20 回の `rate_limit`。API キーはサーバーの環境変数だけに置き、ブラウザには渡さない。テストでは本物の API の代わりに決まった答えを返すクライアントを使う（[fake_claude.rb](backend/spec/support/fake_claude.rb)）。
+- **精度の測り方**: `bin/rails coach:eval` で、正解の分かっている 8 場面を解説させ、「1 回目で検証に通った割合」「最終的に通った割合」「トークン数と料金」を表示する（[coach.rake](backend/lib/tasks/coach.rake)）。プロンプトを変えたら、このタスクで前後を比べる。
+
+### 5. 高速な役判定（[evaluator.ts](src/engine/evaluator.ts)）
 - カードを整数（`rank*4+suit`）で表し、スートごとの 13bit マスクと事前計算したストレート表で判定。ホットループでメモリ確保ゼロ。
 - **約 400 万ハンド/秒**（7 枚、Node.js、シングルスレッド。`npm run bench`）。
 
-### 5. 計算を UI から分離
+### 6. 計算を UI から分離
 - 重い計算はすべて **Web Worker** 上で実行し、Promise ベースの RPC（[client.ts](src/workers/client.ts)）で呼び出し。進捗をストリーミングし、解はメモ化してトレーナーで再利用します。
 
-### 6. 事前計算パイプライン
+### 7. 事前計算パイプライン
 - 169×169 のプリフロップ・エクイティ行列は [scripts/gen-preflop-equity.ts](scripts/gen-preflop-equity.ts) で生成（各ペア 12,000 サンプル、最大標準誤差 0.46%）。[scripts/verify-equity.ts](scripts/verify-equity.ts) で全列挙の厳密値と突き合わせて検証できます。
 
 ## 正しさの検証（テスト）
 
-フロントエンドは `npm test` で 66 個、バックエンドは RSpec で 30 個のテストが走り、GitHub Actions で毎回実行しています（ゲームエンジン・CPU・EV 計算、用語集のリンク切れ検出を含む）。数値の「それっぽさ」ではなく、**理論値・既知の厳密値との一致**を確認しています。
+フロントエンドは `npm test` で 66 個、バックエンドは RSpec で 48 個のテストが走り、GitHub Actions で毎回実行しています（ゲームエンジン・CPU・EV 計算、用語集のリンク切れ検出を含む）。数値の「それっぽさ」ではなく、**理論値・既知の厳密値との一致**を確認しています。
 
 | 対象 | 検証内容 |
 |---|---|
@@ -100,6 +109,8 @@ flowchart LR
 - **トークンを localStorage に保存している**: 実装が単純な反面、XSS があるとトークンを盗まれます。React の自動エスケープに頼り、`dangerouslySetInnerHTML` は使っていません。対策として、本番ビルドには Content-Security-Policy を入れ、外部スクリプトの読み込みと、自分のオリジン（と設定した API）以外への通信を禁止しています（[vite.config.ts](vite.config.ts)）。さらに安全にするなら、HttpOnly Cookie ＋ CSRF 対策に移すのが次の改善です。
 - **表示する EV は「この CPU 相手」の EV**: CPU の戦略は GTO ではないので、EV が最大の手が GTO の正解とは限りません。
 - **CORS は有効にしていない**: フロントエンドは同じオリジンのプロキシ経由で API を呼ぶので不要です。`origins "*"` のような広い許可は入れていません（[cors.rb](backend/config/initializers/cors.rb)）。
+- **AI コーチは本物の API でまだ評価していない**: テストは決まった答えを返す偽のクライアントで行っています。`coach:eval` は用意してありますが、API キーと料金が必要なため、実際の Claude での検証通過率はまだ測っていません。
+- **AI コーチに送るデータ**: 送るのは場面の情報（手札・ボード・EV・勝率など）だけで、メールアドレスや名前は送りません。`claude-opus-5-6` は Anthropic 側で 30 日間データが保持されるモデルです。
 - **Rails は未デプロイ**: 公開デモはフロントエンドのみで、バックエンドはローカルまたは Codespaces で動かします。
 
 ## アーキテクチャ
@@ -124,7 +135,7 @@ src/
 backend/             # Ruby on Rails 8（API モード）
 ├── app/models/        User / HandRecord / Decision
 ├── app/controllers/api/  認証・ハンド保存・成績・復習の API
-├── app/services/      集計クエリ（StatsQuery）
+├── app/services/      集計クエリ（StatsQuery）、AI コーチ（Coach::Facts / Check / Explainer）
 ├── db/migrate/        テーブル定義とインデックス
 └── spec/              RSpec（モデル・リクエスト）
 ```
@@ -153,6 +164,13 @@ docker compose exec api bin/rails db:seed   # デモユーザーを作成（任�
 docker compose exec -e RAILS_ENV=test api bundle exec rspec   # バックエンドのテスト
 ```
 
+AI コーチを使うときは、Claude API のキーを環境変数で渡して起動します（キーは [Claude Console](https://platform.claude.com/) で発行）。
+
+```bash
+ANTHROPIC_API_KEY=sk-ant-... docker compose up -d
+docker compose exec api bin/rails coach:eval   # AI コーチの精度を測る（API の料金がかかります）
+```
+
 ### GitHub Codespaces で動かす
 
 リポジトリの「Code」→「Codespaces」→「Create codespace on main」を押すと、ブラウザ上の開発環境でフロントエンドと Rails が自動で起動します（[.devcontainer](.devcontainer)）。追加のサービス登録は不要です。
@@ -160,7 +178,7 @@ docker compose exec -e RAILS_ENV=test api bundle exec rspec   # バックエン�
 ## 技術スタック
 
 - **フロントエンド**: TypeScript (strict) / React 18 / Vite / Vitest / Web Workers
-- **バックエンド**: Ruby 3.3 / Ruby on Rails 8（API モード）/ PostgreSQL 16 / RSpec / FactoryBot
+- **バックエンド**: Ruby 3.3 / Ruby on Rails 8（API モード）/ PostgreSQL 16 / RSpec / FactoryBot / Claude API（anthropic gem）
 - **インフラ**: Docker Compose / GitHub Codespaces / GitHub Actions（フロント・バックエンドの CI と GitHub Pages への自動デプロイ）
 
 ## 今後の展望
