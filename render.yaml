@@ -1,0 +1,23 @@
+# Render の Blueprint（Rails API を無料プランで公開する）。データベースは Neon の無料プランを使う。
+# 値を空にしてある環境変数（sync: false）は、Render の画面で最初に入力する。
+services:
+  - type: web
+    name: gto-lab-api
+    runtime: docker
+    plan: free
+    region: singapore
+    rootDir: backend
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: DATABASE_URL # Neon の接続文字列（postgresql://...?sslmode=require）
+        sync: false
+      - key: SECRET_KEY_BASE
+        generateValue: true
+      - key: FRONTEND_ORIGIN
+        value: https://ryonakamura-creator.github.io
+      - key: RAILS_MAX_THREADS
+        value: "3"
+      - key: ANTHROPIC_API_KEY # AI コーチを使うときだけ入れる（空なら AI コーチは使えないだけ）
+        sync: false

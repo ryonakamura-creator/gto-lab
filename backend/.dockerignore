@@ -1,0 +1,7 @@
+.git
+log/*
+tmp/*
+spec
+config/master.key
+config/credentials.yml.enc
+.env*

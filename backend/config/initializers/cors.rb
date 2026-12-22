@@ -1,8 +1,14 @@
-# CORS（別オリジンからのリクエストの許可）は、あえて有効にしていない。
+# CORS（別オリジンからのリクエストの許可）
 #
-# フロントエンドは開発時は Vite のプロキシ（vite.config.ts の /api）、Codespaces でも同じプロキシ経由で
-# API を呼ぶので、ブラウザから見ると常に同じオリジンへのリクエストになる。
-# rack-cors を入れて origins "*" のように広く許可すると、悪意のあるサイトから API を叩かれる余地が増えるだけなので入れていない。
-#
-# 将来フロントエンドと API を別ドメインで公開する場合は、rack-cors を追加し、
-# 許可するオリジンを環境変数（例: FRONTEND_ORIGIN）で 1 つだけ指定する。
+# 開発時と Codespaces では、フロントエンドは Vite のプロキシ経由で API を呼ぶので同じオリジンになり、CORS は要らない。
+# 公開版は画面が GitHub Pages、API が Render と別ドメインになるので、FRONTEND_ORIGIN に書いたオリジン 1 つだけを許可する。
+# origins "*" のように広く許可すると、悪意のあるサイトからも API を叩けてしまうので使わない。
+# 認証は Cookie ではなく Authorization ヘッダーのトークンなので、credentials は許可しない。
+if (origin = ENV["FRONTEND_ORIGIN"].presence)
+  Rails.application.config.middleware.insert_before 0, Rack::Cors do
+    allow do
+      origins origin
+      resource "/api/*", headers: %w[Authorization Content-Type Accept], methods: %i[get post patch options], max_age: 600
+    end
+  end
+end

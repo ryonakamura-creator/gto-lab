@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react';
+import { isRemoteApi } from '../api/client';
 import { useAuth } from './auth';
 
 /** ヘッダー右上のログイン / 登録。バックエンドがない環境では何も出さない。 */
@@ -12,6 +13,7 @@ export function AccountMenu() {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
+  if (backend === 'checking' && isRemoteApi) return <div className="account muted">サーバー起動中…</div>;
   if (backend !== 'online') return null;
   if (user) {
     return (

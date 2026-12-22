@@ -33,11 +33,17 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   return data as T;
 }
 
-/** バックエンドが動いているか（8 秒でタイムアウト）。 */
+/** API が別のサーバーにあるか（公開版）。無料プランのサーバーは寝ているので、起動を待つ必要がある。 */
+export const isRemoteApi = BASE !== '';
+
+/**
+ * バックエンドが動いているか。
+ * 開発時は 8 秒、公開版は 90 秒まで待つ（Render の無料プランは 15 分アクセスがないと止まり、起動に 1 分ほどかかる）。
+ */
 export async function health(): Promise<{ ok: boolean; rails: string; ruby: string } | null> {
   try {
     const ctrl = new AbortController();
-    const t = setTimeout(() => ctrl.abort(), 8000); // 開発中の Rails は初回の起動が遅い
+    const t = setTimeout(() => ctrl.abort(), isRemoteApi ? 90_000 : 8000);
     const res = await fetch(`${BASE}/api/health`, { signal: ctrl.signal });
     clearTimeout(t);
     if (!res.ok || !res.headers.get('content-type')?.includes('json')) return null;
