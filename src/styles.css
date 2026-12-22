@@ -239,3 +239,13 @@ input[type='text']:focus, input[type='number']:focus, select:focus { outline: 2p
 .explain h3 { margin: 0 0 6px; }
 .explain-summary { margin: 0 0 8px; font-weight: 600; }
 .explain ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; font-size: 13px; line-height: 1.65; color: var(--text-secondary); }
+
+/* AI コーチ */
+.coach { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border); }
+.coach-head { font-weight: 700; font-size: 14px; display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+.coach-badge { font-weight: 500; font-size: 11px; color: var(--good); border: 1px solid var(--good); border-radius: 999px; padding: 1px 8px; }
+.coach-verdict { margin: 0 0 6px; font-weight: 600; }
+.coach-points { margin: 0 0 6px; padding-left: 20px; }
+.coach-points li { margin: 2px 0; }
+.coach-tip { margin: 0; }
+.coach details ul { margin: 4px 0 0; padding-left: 18px; }

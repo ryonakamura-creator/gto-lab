@@ -26,6 +26,8 @@ services:
     environment:
       DB_HOST: db
       RAILS_ENV: development
+      # AI コーチを使うときだけ設定する（例: ANTHROPIC_API_KEY=... docker compose up）
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
     ports:
       - "3000:3000"
     depends_on:
