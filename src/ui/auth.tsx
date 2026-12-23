@@ -25,7 +25,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setBackend(h ? 'online' : 'offline');
       setBackendInfo(h);
       if (h && api.getToken()) {
-        try { setUser((await api.me()).user); } catch { api.setToken(null); }
+        try { setUser((await api.me()).user); } catch (e) {
+          // 消すのはトークンが無効なときだけ。サーバーの一時的なエラーでログアウトさせない
+          if (e instanceof api.ApiError && e.status === 401) api.setToken(null);
+        }
       }
     })();
   }, []);
