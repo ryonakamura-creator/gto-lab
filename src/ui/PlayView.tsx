@@ -30,6 +30,8 @@ export function PlayView() {
   const [analysis, setAnalysis] = useState<Analysis | null>(null);
   const [stats, setStats] = useState<Stats>(loadStats);
   const counted = useRef(0);
+  // スマホでは説明だけで画面が埋まるので、閉じた状態で始める（タップで開ける）。
+  const [guideOpen] = useState(() => window.innerWidth > 640);
   const { user } = useAuth();
   const [saveStatus, setSaveStatus] = useState<'' | 'saving' | 'saved' | 'error'>('');
   const s = game.state;
@@ -111,7 +113,7 @@ export function PlayView() {
 
   return (
     <div className="stack">
-      <details className="guide" open={stats.hands < 2}>
+      <details className="guide" open={guideOpen && stats.hands < 2}>
         <summary>CPU 対戦モードの使い方</summary>
         <ol>
           <li>CPU を相手に 2〜6 人で<Term id="nolimit">ノーリミット</Term>・<Term id="holdem">ホールデム</Term>を打ちます。毎ハンド、全員が選んだ<Term id="stack">スタック</Term>からスタートし、<Term id="button">ボタン</Term>は時計回りに回ります。</li>
@@ -124,7 +126,7 @@ export function PlayView() {
         <p>EV は「このアクションのあと、チップが平均でどれだけ増減するか」です。フォールドは常に 0bb なので、<b>プラスなら降りるより得、マイナスなら降りた方がまし</b>という意味になります。</p>
       </details>
 
-      <div className="controls">
+      <div className="controls play-controls">
         <div className="field">
           <label htmlFor="players">人数</label>
           <select id="players" value={players} onChange={(e) => { const v = Number(e.target.value); setPlayers(v); nextHand(stackBb, v); }}>

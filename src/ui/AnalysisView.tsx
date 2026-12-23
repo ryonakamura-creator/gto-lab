@@ -102,15 +102,15 @@ function ReportView({ stats, error, notice, children }: { stats: Stats | null; e
         {!stats?.spots.length ? (
           <p className="sub" style={{ margin: 0 }}>まだデータがありません。CPU 対戦を何ハンドか打つと表示されます。</p>
         ) : (
-          <table className="data">
+          <table className="data spots">
             <thead><tr><th>場面</th><th className="num">回数</th><th className="num">ミス率</th><th className="num">平均損失</th><th>損失の合計</th></tr></thead>
             <tbody>
               {stats.spots.map((sp) => (
                 <tr key={sp.spot_type}>
                   <td>{sp.label}</td>
-                  <td className="num">{sp.count}</td>
-                  <td className="num">{pct(sp.mistake_rate)}</td>
-                  <td className="num">{sp.avg_ev_loss.toFixed(2)}bb</td>
+                  <td className="num" data-label="回数">{sp.count}</td>
+                  <td className="num" data-label="ミス率">{pct(sp.mistake_rate)}</td>
+                  <td className="num" data-label="平均損失">{sp.avg_ev_loss.toFixed(2)}bb</td>
                   <td>
                     <div className="row" style={{ gap: 8, flexWrap: 'nowrap' }}>
                       <div className="loss-bar" style={{ flex: 1 }} title={`${sp.total_ev_loss.toFixed(2)}bb`}><i style={{ width: `${(sp.total_ev_loss / maxLoss) * 100}%` }} /></div>
