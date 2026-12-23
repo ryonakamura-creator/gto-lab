@@ -33,7 +33,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .brand h1 { font-size: 20px; margin: 0; letter-spacing: 0.02em; }
 .brand span { color: var(--text-secondary); font-size: 12px; }
 .tabs { display: flex; gap: 4px; background: var(--surface-1); padding: 4px; border-radius: 10px; border: 1px solid var(--border); }
-.tabs button { background: none; border: 0; padding: 7px 14px; border-radius: 7px; cursor: pointer; color: var(--text-secondary); }
+.tabs button { background: none; border: 0; padding: 7px 14px; border-radius: 7px; cursor: pointer; color: var(--text-secondary); white-space: nowrap; }
 .tabs button[aria-selected='true'] { background: var(--surface-3); color: var(--text-primary); }
 .tabs button:hover { color: var(--text-primary); }
 .spacer { flex: 1; }
@@ -214,7 +214,6 @@ input[type='text']:focus, input[type='number']:focus, select:focus { outline: 2p
 .seat:not(.hero) .pcard.sm { width: 32px; height: 45px; }
 .seat:not(.hero) .pcard.sm .r { font-size: 14px; }
 .seat:not(.hero) .pcard.sm .s { font-size: 12px; }
-@media (max-width: 640px) { .poker-table { height: 420px; } .seat { min-width: 90px; padding: 4px; } }
 .play-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
 .play-stats .stat .v { font-size: 17px; }
 
@@ -249,3 +248,67 @@ input[type='text']:focus, input[type='number']:focus, select:focus { outline: 2p
 .coach-points li { margin: 2px 0; }
 .coach-tip { margin: 0; }
 .coach details ul { margin: 4px 0 0; padding-left: 18px; }
+
+/* スマホ（幅 640px 以下） */
+@media (max-width: 640px) {
+  .app { padding: 0 12px 40px; }
+  .topbar { gap: 10px 12px; padding: 12px 0; margin-bottom: 14px; }
+  .tabs { order: 1; width: 100%; flex-wrap: wrap; }
+  .tabs button { flex: 1 0 auto; padding: 8px 10px; font-size: 13px; }
+  .panel { padding: 14px; }
+  .guide { padding: 12px 14px; }
+  .glossary-list { grid-template-columns: 1fr; }
+  /* iOS は 16px 未満の入力欄をタップすると画面を拡大してしまう */
+  input[type='text'], input[type='number'], input[type='password'], select, textarea { font-size: 16px; }
+
+  /* 表: 1 行を 1 つのまとまりとして縦に積む（見出しは data-label で各セルに出す） */
+  table.spots, table.review, .spots tbody, .review tbody { display: block; }
+  .spots thead, .review thead { display: none; }
+  .spots tr, .review tr { display: grid; gap: 2px 10px; padding: 10px 0; border-bottom: 1px solid var(--border); }
+  table.spots td, table.review td { border: 0; padding: 0; text-align: left; min-width: 0; }
+  .spots td[data-label]::before, .review td[data-label]::before { content: attr(data-label) ' '; color: var(--text-secondary); font-size: 11px; }
+  .spots tr { grid-template-columns: repeat(3, auto); justify-content: space-between; }
+  .spots td:first-child, .spots td:last-child { grid-column: 1 / -1; }
+  .spots td:first-child { font-weight: 600; }
+  .review tr { grid-template-columns: minmax(0, 1fr) auto; }
+  .review td:first-child { font-weight: 600; }
+  .review td:nth-child(2), .review td:nth-child(3), .review td:nth-child(4) { grid-column: 1 / -1; }
+  .review td:last-child { grid-area: 1 / 2; }
+
+  /* エクイティ計算: 名前と削除ボタン → 入力欄 → 結果 */
+  .player-row { grid-template-columns: minmax(0, 1fr) 28px; gap: 6px 10px; }
+  .player-row > :nth-child(2), .player-row > :nth-child(3) { grid-column: 1 / -1; }
+  .player-row > :nth-child(4) { grid-area: 1 / 2; }
+
+  /* CPU 対戦: 席が場のカードに重ならないように、カードと席を小さくする */
+  .play-controls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .play-controls .field:last-child { grid-column: 1 / -1; }
+  .play-controls .seg button { flex: 1; }
+  .play-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .play-controls select { width: 100%; text-overflow: ellipsis; }
+  .poker-table { height: 480px; margin: 0; }
+  .poker-table .center { top: 50%; gap: 6px; }
+  .poker-table.n3 .center { top: 57%; }
+  .poker-table.n5 .center { top: 61%; }
+  .poker-table.n6 { height: 570px; }
+  .poker-table .center .pcard.sm { width: 32px; height: 45px; }
+  .poker-table .center .pcard.sm .r { font-size: 14px; }
+  .poker-table .center .pcard.sm .s { font-size: 12px; }
+  .poker-table .center .cards { gap: 4px; }
+  .pot { font-size: 12px; padding: 2px 10px; white-space: nowrap; }
+  .seat { min-width: 84px; max-width: 96px; padding: 4px; }
+  .seat:not(.hero) .pcard.sm { width: 26px; height: 36px; border-width: 2px; }
+  .seat:not(.hero) .pcard.sm .r { font-size: 12px; }
+  .seat:not(.hero) .pcard.sm .s { font-size: 10px; }
+  .seat.hero { max-width: none; padding: 6px 10px; }
+  .seat.hero .seat-info { white-space: nowrap; }
+  .seat.hero .pcard { width: 48px; height: 68px; }
+  .seat.hero .pcard .r { font-size: 21px; }
+  .seat.hero .pcard .s { font-size: 18px; }
+  .seat-info { font-size: 11px; line-height: 1.3; }
+  .seat-info .last-act { font-size: 10px; }
+  .dealer { margin-left: 2px; width: 16px; height: 16px; font-size: 10px; }
+  .actions, .actions .row { width: 100%; }
+  .actions .row { gap: 8px; }
+  .btn.act { flex: 1 1 calc(50% - 4px); min-width: 0; padding: 12px 8px; }
+}

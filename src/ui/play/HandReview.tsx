@@ -20,7 +20,7 @@ export function Feedback({ d }: { d: Decision }) {
 export function Review({ decisions }: { decisions: Decision[] }) {
   if (!decisions.length) return <p className="sub">このハンドではあなたの判断はありませんでした。</p>;
   return (
-    <table className="data">
+    <table className="data review">
       <thead><tr><th>場面</th><th>あなたの選択</th><th>最善</th><th style={{ textAlign: 'right' }}>損失</th><th /></tr></thead>
       <tbody>
         {decisions.map((d, i) => {
@@ -28,9 +28,9 @@ export function Review({ decisions }: { decisions: Decision[] }) {
           return (
             <tr key={i}>
               <td>{STREET_NAMES[d.street]} {d.board.length ? formatCards(d.board) : ''}</td>
-              <td>{d.chosenLabel} <span className="muted">({sign(g.chosen.ev)})</span></td>
-              <td>{g.best.label} <span className="muted">({sign(g.best.ev)})</span></td>
-              <td className="n">{g.loss.toFixed(2)}bb</td>
+              <td data-label="あなた">{d.chosenLabel} <span className="muted">({sign(g.chosen.ev)})</span></td>
+              <td data-label="最善">{g.best.label} <span className="muted">({sign(g.best.ev)})</span></td>
+              <td className="n" data-label="損失">{g.loss.toFixed(2)}bb</td>
               <td>{g.kind === 'best' ? '✓' : g.kind === 'close' ? '△' : '✗'}</td>
             </tr>
           );
