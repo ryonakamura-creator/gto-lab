@@ -61,4 +61,33 @@ RSpec.describe "AI コーチ API", type: :request do
     expect(response).to have_http_status(:bad_gateway)
     expect(decision.reload.coach).to be_nil
   end
+
+  it "全体の 1 日の上限に達したら API を呼ばない。保存済みの解説は見られる" do
+    stub_const("Api::CoachesController::DAILY_LIMIT", 1)
+    client = fake(good_answer)
+    saved = create(:decision, hand_record: create(:hand_record, user:), user:, coach: { status: "verified" }, coached_at: 1.hour.ago)
+
+    post "/api/decisions/#{decision.id}/coach", headers: auth_headers(user)
+    expect(response).to have_http_status(:too_many_requests)
+    expect(client.requests).to be_empty
+
+    post "/api/decisions/#{saved.id}/coach", headers: auth_headers(user)
+    expect(response).to have_http_status(:ok)
+
+    saved.update!(coached_at: 25.hours.ago)
+    post "/api/decisions/#{decision.id}/coach", headers: auth_headers(user)
+    expect(response).to have_http_status(:ok)
+  end
+
+  it "Claude の返事が遅すぎるときは 502 で、エラーを返す" do
+    client = Object.new
+    def client.beta = self
+    def client.messages = self
+    def client.create(**) = raise(Anthropic::Errors::APITimeoutError.new(url: URI("https://example.com")))
+    allow(Anthropic::Client).to receive(:new).and_return(client)
+
+    post "/api/decisions/#{decision.id}/coach", headers: auth_headers(user)
+    expect(response).to have_http_status(:bad_gateway)
+    expect(Anthropic::Client).to have_received(:new).with(timeout: 60, max_retries: 0)
+  end
 end

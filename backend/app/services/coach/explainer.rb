@@ -9,6 +9,8 @@ module Coach
     MODEL = "claude-opus-5-6"
     TOOL_NAME = "submit_coaching"
     MAX_ATTEMPTS = 2
+    # 1 回の呼び出しを待つ秒数。SDK の自動再試行は使わないので、書き直しを含めても最大 2 回ぶんで終わる
+    TIMEOUT_SECONDS = 60
 
     SYSTEM_PROMPT = <<~PROMPT.freeze
       あなたはポーカー（ノーリミット・テキサスホールデム）のコーチです。
@@ -79,7 +81,7 @@ module Coach
     def self.available? = ENV["ANTHROPIC_API_KEY"].present?
 
     def initialize(client: nil)
-      @client = client || Anthropic::Client.new
+      @client = client || Anthropic::Client.new(timeout: TIMEOUT_SECONDS, max_retries: 0)
     end
 
     def call(decision)

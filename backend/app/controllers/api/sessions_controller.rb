@@ -1,7 +1,7 @@
 module Api
   class SessionsController < ApplicationController
     # 総当たり攻撃対策（Rails 8 の組み込みレート制限）
-    rate_limit to: 10, within: 3.minutes, only: :create,
+    rate_limit to: 10, within: 3.minutes, by: -> { client_ip }, only: :create,
                with: -> { render json: { error: "試行回数が多すぎます。しばらく待ってください" }, status: :too_many_requests }
 
     def create
