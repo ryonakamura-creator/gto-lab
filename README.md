@@ -112,7 +112,7 @@ flowchart LR
 - **AI コーチは本物の API でまだ評価していない**: テストは決まった答えを返す偽のクライアントで行っています。`coach:eval` は用意してありますが、API キーと料金が必要なため、実際の Claude での検証通過率はまだ測っていません。
 - **AI コーチに送るデータ**: 送るのは場面の情報（手札・ボード・EV・勝率など）だけで、メールアドレスや名前は送りません。`claude-opus-5-6` は Anthropic 側で 30 日間データが保持されるモデルです。
 - **公開デモでは AI コーチはオフ**: API の料金がかかるため、公開版には API キーを設定していません。ボタンを押すと、使えないことを案内します。
-- **公開デモのサーバーは無料プラン**: 15 分アクセスがないと止まり、次のアクセスで起動し直します。画面は最大 90 秒待ち、その間は「サーバー起動中…」と表示します。
+- **公開デモのサーバーは無料プラン**: 15 分アクセスがないと止まり、次のアクセスで起動し直します。画面は最大 120 秒、3 秒おきに確認し直しながら待ち、その間は「サーバー起動中…」と表示します。
 
 ## アーキテクチャ
 
@@ -177,7 +177,7 @@ docker compose exec api bin/rails coach:eval   # AI コーチの精度を測る�
 - **データベース**: [Neon](https://neon.com/) で Postgres を作り、接続文字列（コネクションプーリングなしの `postgresql://...?sslmode=require`）を控える。
 - **Rails API**: [Render](https://render.com/) の「New → Blueprint」でこのリポジトリを選ぶと、[render.yaml](render.yaml) のとおりに [backend/Dockerfile](backend/Dockerfile) でビルドされる。`DATABASE_URL` に Neon の接続文字列を入れる（`SECRET_KEY_BASE` は自動生成）。起動のたびに `db:prepare` でマイグレーションを当てる。
 - **画面**: GitHub のリポジトリの Settings → Variables に `API_URL`（Render の URL）を入れると、GitHub Pages 版がその API を使う。CORS は `FRONTEND_ORIGIN`（GitHub Pages のオリジン）1 つだけを許可する。
-- Render の無料プランは 15 分アクセスがないと止まるので、最初のアクセスは起動に 1 分ほどかかる（画面は最大 90 秒待つ）。
+- Render の無料プランは 15 分アクセスがないと止まるので、最初のアクセスは起動に 1 分ほどかかる（画面は最大 120 秒待つ）。
 
 ### GitHub Codespaces で動かす
 

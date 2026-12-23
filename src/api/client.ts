@@ -36,20 +36,38 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
 /** API が別のサーバーにあるか（公開版）。無料プランのサーバーは寝ているので、起動を待つ必要がある。 */
 export const isRemoteApi = BASE !== '';
 
-/**
- * バックエンドが動いているか。
- * 開発時は 8 秒、公開版は 90 秒まで待つ（Render の無料プランは 15 分アクセスがないと止まり、起動に 1 分ほどかかる）。
- */
-export async function health(): Promise<{ ok: boolean; rails: string; ruby: string } | null> {
+export interface Health { ok: boolean; rails: string; ruby: string }
+
+/** 1 回だけ確認する。502・通信失敗・時間切れ・JSON 以外の応答は、すべて null にする。 */
+async function checkHealth(timeoutMs: number): Promise<Health | null> {
+  const ctrl = new AbortController();
+  const t = setTimeout(() => ctrl.abort(), timeoutMs);
   try {
-    const ctrl = new AbortController();
-    const t = setTimeout(() => ctrl.abort(), isRemoteApi ? 90_000 : 8000);
     const res = await fetch(`${BASE}/api/health`, { signal: ctrl.signal });
-    clearTimeout(t);
     if (!res.ok || !res.headers.get('content-type')?.includes('json')) return null;
     return await res.json();
   } catch {
     return null;
+  } finally {
+    clearTimeout(t);
+  }
+}
+
+/**
+ * バックエンドが動いているか。
+ * 開発時は 1 回だけ、8 秒まで待つ。
+ * 公開版は、合計 120 秒まで 3 秒おきに確認し直す。Render の無料プランは 15 分アクセスがないと止まり、
+ * 起動に 1 分ほどかかる。その間に 502 が返ることがあり、CORS のヘッダーがない 502 は fetch の例外になるので、
+ * 失敗の種類は区別せずに待ち続ける。
+ */
+export async function health(remote = isRemoteApi): Promise<Health | null> {
+  if (!remote) return checkHealth(8000);
+  const deadline = Date.now() + 120_000;
+  for (;;) {
+    const h = await checkHealth(deadline - Date.now());
+    if (h) return h;
+    if (Date.now() + 3000 >= deadline) return null;
+    await new Promise((resolve) => setTimeout(resolve, 3000));
   }
 }
 
