@@ -12,8 +12,11 @@ import { BB, applyAction, bbSeat, live, options, pot, positionName, raisesThisSt
  *    「その手札ならこれまでの行動をとる確率」の積を重みにする。
  *    CPU の本当の手札は使わない（使うと答えを見ていることになる）。
  * 2. ロールアウト: 推定レンジから各 CPU の手札を引き（カードが重ならないように順に）、
- *    各アクションを実行したあと、全員が CPU と同じ戦略でハンドの最後までプレイする。
- *    これを何百回も繰り返して平均する。
+ *    各アクションを実行したあと、ハンドの最後までプレイする。これを何百回も繰り返して平均する。
+ *    CPU は CPU の戦略で打つ。プレイヤーのその後の打ち方は、慎重さの違う数通り（PLANS）を
+ *    アクションごとに少ない回数で試し、一番良かったものを使う。1 通りに決めつけると、
+ *    「コールしたら、弱い手でも最後まで降りない」前提の EV になり、コールの損を大きく見積もってしまう。
+ *    打ち方を選ぶ試行と EV を測る試行は別の乱数なので、選んだことで EV が高めに出ることはない。
  * 3. 分散削減: すべてのアクションで同じ乱数列（同じ相手の手札・同じボード）を使う
  *    （共通乱数法）。アクション間の EV の「差」が安定して比べやすくなる。
  *
@@ -120,12 +123,27 @@ function buildSampler(w: Float64Array) {
   };
 }
 
-/** 全員が CPU の戦略でハンドの最後までプレイする。 */
-export function playout(s: HandState, rng: Rng): HandState {
+/** これ以上チップを入れない打ち方（チェックできればチェック、ベットされたらフォールド）。 */
+const GIVE_UP = Infinity;
+/**
+ * プレイヤーのその後の打ち方の候補（policy の caution）。0 = CPU と同じ、大きいほど慎重。
+ * GIVE_UP があるので、コールの損がコール額を超えることはない（誤差を除く）。
+ */
+export const PLANS = [0, 0.15, 0.35, GIVE_UP] as const;
+/** 打ち方を選ぶための試行回数（本番の試行回数に対する割合）。 */
+const PILOT_SHARE = 0.1;
+
+/** 全員が CPU の戦略でハンドの最後までプレイする。hero だけは caution の慎重さで打つ。 */
+export function playout(s: HandState, rng: Rng, hero = -1, caution = 0): HandState {
   let cur = s;
   for (let guard = 0; !cur.done && guard < 200; guard++) {
     const opts = options(cur);
-    cur = applyAction(cur, opts[sample(policy(cur, opts), rng)].action, rng);
+    if (caution === GIVE_UP && cur.toAct === hero) {
+      const passive = opts.find((o) => o.action.type === 'check') ?? opts.find((o) => o.action.type === 'fold')!;
+      cur = applyAction(cur, passive.action, rng);
+      continue;
+    }
+    cur = applyAction(cur, opts[sample(policy(cur, opts, undefined, cur.toAct === hero ? caution : 0), rng)].action, rng);
   }
   return cur;
 }
@@ -170,13 +188,27 @@ export function analyze(state: HandState, hero: number, history: CpuDecision[], 
   let eqSum = 0;
   const start = state.stacks[hero];
 
+  // 試し打ち: アクションごとに、その後の打ち方（PLANS）を選ぶ。フォールドとオールインのあとは選ぶ余地がない。
+  const plan = opts.map(() => 0);
+  const planned = opts.map((o, k) => (o.action.type === 'fold' || o.id === 'allin' ? -1 : k)).filter((k) => k >= 0);
+  const pilots = Math.ceil(rollouts * PILOT_SHARE);
+  const pilotSums = opts.map(() => PLANS.map(() => 0));
+  for (let r = 0; r < pilots; r++) {
+    const s0 = sampleWorld(state, hero, samplers, mulberry32((seed * 7919 + r) ^ 0x5bd1e995));
+    for (const k of planned) PLANS.forEach((caution, j) => {
+      const rng = mulberry32((seed * 104729 + r) ^ 0x5bd1e995);
+      pilotSums[k][j] += playout(applyAction(s0, opts[k].action, rng), rng, hero, caution).stacks[hero];
+    });
+  }
+  for (const k of planned) plan[k] = PLANS[pilotSums[k].indexOf(Math.max(...pilotSums[k]))];
+
   for (let r = 0; r < rollouts; r++) {
     const rs = mulberry32(seed * 7919 + r);
     const s0 = sampleWorld(state, hero, samplers, rs);
     eqSum += runoutEquity(s0, hero, rs);
     for (let k = 0; k < opts.length; k++) {
       const rng = mulberry32(seed * 104729 + r); // 共通乱数: 全アクションで同じ乱数列
-      const end = playout(applyAction(s0, opts[k].action, rng), rng);
+      const end = playout(applyAction(s0, opts[k].action, rng), rng, hero, plan[k]);
       const v = (end.stacks[hero] - start) / BB;
       sums[k] += v; sq[k] += v * v;
       if (opts[k].action.type === 'raise') {
