@@ -144,3 +144,41 @@ describe('explain: preflop hand strength wording', () => {
     expect(pre(0.71)).not.toContain('上位 71%');
   });
 });
+
+describe('explain: river', () => {
+  const evs = (best: string): OptionEv[] => [
+    { id: 'fold', label: 'フォールド', ev: 0, stdErr: 0 },
+    { id: 'check', label: 'チェック', ev: 0.1, stdErr: 0.1 },
+    { id: 'call', label: 'コール 5bb', ev: 0.1, stdErr: 0.1 },
+    { id: 'b33', label: 'ベット 33%', ev: 0.1, stdErr: 0.1, foldNow: 0.22, evIfContinued: -3, putInBb: 3.3 },
+    { id: 'allin', label: 'オールイン', ev: 0.1, stdErr: 0.1, foldNow: 0.4, evIfContinued: -9, putInBb: 12 },
+  ].map((o) => (o.id === best ? { ...o, ev: 1 } : o));
+
+  it('never talks about the next card, later streets or draws', () => {
+    for (const best of ['fold', 'check', 'call', 'b33', 'allin'])
+      for (const aheadNow of [0.01, 0.32, 0.45, 0.6, 0.9, undefined])
+        for (const inPosition of [true, false])
+          for (const opponents of [1, 2])
+            for (const [equity, potOdds] of [[0.2, 0.3], [0.4, 0.3]]) {
+              const t = text(analysis(evs(best), best, { street: 3, category: 1, aheadNow, inPosition, opponents, spr: 1 }, { equity, potOdds }));
+              expect(t).not.toMatch(/次のカードを見|この先|次のストリート|次の判断|アウツ|ドロー|インプライド|結局最後まで/);
+            }
+  });
+
+  it('checking a losing hand: says there is no next card', () => {
+    const t = text(analysis(evs('check'), 'check', { street: 3, category: 0, aheadNow: 0.01, opponents: 2 }));
+    expect(t).toContain('もう次のカードで逆転することはありません');
+    expect(t).toContain('ショーダウン');
+  });
+
+  it('the turn still mentions the free card', () => {
+    expect(text(analysis(evs('check'), 'check', { street: 2, category: 0, aheadNow: 0.1 }))).toContain('タダで次のカード');
+  });
+
+  it('a strong hand acting last is not told to check-raise', () => {
+    for (const street of [1, 3] as const) {
+      expect(text(analysis(evs('check'), 'check', { street, category: 3, aheadNow: 0.9, inPosition: true }))).not.toContain('チェックレイズ');
+      expect(text(analysis(evs('check'), 'check', { street, category: 3, aheadNow: 0.9, inPosition: false }))).toContain('チェックレイズ');
+    }
+  });
+});

@@ -19,7 +19,7 @@ export function AnalysisPanel({ a, chosenId }: { a: Analysis; chosenId?: string 
       {a.potOdds > 0 && (
         <p className="hint" style={{ margin: 0 }}>
           {a.equity >= a.potOdds ? '勝率が必要な勝率を上回っています（コールの目安）。' : '勝率が必要な勝率に届いていません。'}
-          ただし実際の EV は、この先のストリートでの賭けも含めて決まります。
+          {a.insight.street < 3 && 'ただし実際の EV は、この先のストリートでの賭けも含めて決まります。'}
         </p>
       )}
       <div>
