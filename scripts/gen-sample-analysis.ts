@@ -22,12 +22,10 @@ const rng = mulberry32(20261223);
 const STYLE = (process.env.STYLE ?? 'loose') as CpuStyle;
 setCpuStyle(STYLE);
 
-/** 初〜中級者にありがちな「降りずにコールしすぎる」クセ。7 割は最善手、残りはコール（なければチェック）を選ぶ。 */
+/** 初〜中級者にありがちな「降りずにコールしすぎる」クセ。7 割は最善手、残りは（降りるべき・攻めるべき場面でも）コールかチェックで済ませる。 */
 function choose(a: ReturnType<typeof analyze>): string {
   if (rng() < 0.7) return a.bestId;
-  const other = a.options.filter((o) => o.id !== a.bestId && o.id !== 'allin');
-  const habit = other.find((o) => o.id === 'call') ?? other.find((o) => o.id === 'check');
-  return (habit ?? other[Math.floor(rng() * other.length)])?.id ?? a.bestId;
+  return (a.options.find((o) => o.id === 'call') ?? a.options.find((o) => o.id === 'check'))?.id ?? a.bestId;
 }
 
 async function api<T>(method: string, path: string, body?: unknown, token = ''): Promise<T> {

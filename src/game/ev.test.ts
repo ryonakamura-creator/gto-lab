@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { COMBO_CARDS, NUM_COMBOS, parseCards, type Card } from '../engine/cards';
 import { mulberry32 } from '../engine/rng';
 import { analyze, posterior, type CpuDecision } from './ev';
-import { BB, applyAction, newHand, options, pot, type HandState } from './holdem';
+import { BB, applyAction, newHand, options, pot, toCall, type HandState } from './holdem';
 
 const H = (...hs: string[]) => hs.map((h) => parseCards(h) as [Card, Card]);
 const rng = mulberry32(1);
@@ -103,5 +103,41 @@ describe('analyze: stability', () => {
     expect(s.toAct).toBe(0);
     const a = analyze(s, 0, hist, 80, 2);
     expect(a.ranges.map((r) => r.seat)).toEqual([1]);
+  });
+});
+
+describe('analyze: 「最善」が不自然にならない', () => {
+  /** 5 人・ボタン = 席 3。BTN のオープンに BB（プレイヤー、席 0）が 3bet したところまで進める。 */
+  const threeBet = (hero: string) => {
+    const hist: CpuDecision[] = [];
+    let s = newHand(5, 100, 3, mulberry32(3), H(hero, 'QsQh', '7h6h', 'KdJd', '5c4c'));
+    const go = (f: (id: string, type: string) => boolean) => {
+      const o = options(s), choice = o.findIndex((x) => f(x.id, x.action.type));
+      if (s.toAct !== 0) hist.push({ state: s, choice });
+      s = applyAction(s, o[choice].action, rng);
+    };
+    while (s.toAct !== 3) go((_, t) => t === 'fold');
+    go((id) => id === 'open25');
+    go((_, t) => t === 'fold');
+    go((id) => id.startsWith('raise3'));
+    return { hist, go, get state() { return s; }, set state(x: HandState) { s = x; } };
+  };
+  const evOf = (a: ReturnType<typeof analyze>, id: string) => a.options.find((o) => o.id === id)!;
+
+  it('コールの損は、コール額を大きく超えない（あとで降りられるため）', () => {
+    const g = threeBet('TsTh');
+    g.go((_, t) => t === 'call');
+    g.state = { ...g.state, board: parseCards('9d3dAh') as Card[] };
+    g.go((_, t) => t === 'check');
+    g.go((id) => id === 'b66');
+    const call = evOf(analyze(g.state, 0, g.hist, 800, 1), 'call');
+    expect(call.ev).toBeGreaterThan(-(toCall(g.state) / BB) - 3 * call.stdErr);
+  });
+
+  it('4bet に対して、82o のオールインやコールは最善にならない', () => {
+    const g = threeBet('8c2d');
+    g.go((id) => id.startsWith('raise3'));
+    const a = analyze(g.state, 0, g.hist, 800, 1);
+    expect(a.bestId).toBe('fold');
   });
 });

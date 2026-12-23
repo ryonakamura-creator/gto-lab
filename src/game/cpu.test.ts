@@ -90,3 +90,22 @@ describe('CPU plays like a regular (initiative)', () => {
     expect(share(s, 'raise')).toBeGreaterThan(0.25);
   });
 });
+
+describe('CPU vs all-in', () => {
+  it('4bet した CPU は、オールインに対して AA・KK で降りず、弱い手では降りる', () => {
+    for (const style of ['loose', 'standard'] as const) {
+      setCpuStyle(style);
+      const foldWith = (h: string) => {
+        let s = newHand(2, 100, 0, mulberry32(4), H(h, '8c2d'));
+        s = applyAction(s, options(s).find((o) => o.id === 'open25')!.action, rng);
+        for (const id of ['raise3x', 'raise3x', 'allin']) s = applyAction(s, options(s).find((o) => o.id === id)!.action, rng);
+        expect(s.toAct).toBe(0);
+        return share(s, 'fold');
+      };
+      expect(foldWith('AsAh')).toBeLessThan(0.1);
+      expect(foldWith('KsKh')).toBeLessThan(0.1);
+      expect(foldWith('9s4h')).toBeGreaterThan(0.95);
+    }
+    setCpuStyle('standard');
+  });
+});

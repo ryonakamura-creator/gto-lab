@@ -107,6 +107,8 @@ export const TUNE = {
   /** 3bet に対して、オープンした本人 / それ以外が続ける上位 %。 */
   vs3bet: 0.13,
   cold3bet: 0.05,
+  /** 4bet 以上（オールインを含む）に対して、自分もレイズしていた人が最低限続ける上位 %。 */
+  vs4betMin: 0.025,
   /** 前のストリートで最後にレイズした人が、次のストリートで続けてベットする（c ベット）上乗せ。 */
   cbet: 0.3,
 };
@@ -124,7 +126,7 @@ export const CPU_STYLES: Record<CpuStyle, { label: string; tune: Partial<typeof 
     label: 'よく参加する（練習向け）',
     tune: {
       openPct: [1, 0.62, 0.52, 0.4, 0.32, 0.28],
-      defendHU: 0.75, defendBB: 0.62, defendSB: 0.36, coldCall: 0.32, vs3bet: 0.28, cold3bet: 0.07,
+      defendHU: 0.75, defendBB: 0.62, defendSB: 0.36, coldCall: 0.32, vs3bet: 0.28, cold3bet: 0.07, vs4betMin: 0.05,
       callBase: 0.3, callSlope: 0.1, lateStreet: 0, bigPot: 0.02,
     },
   },
@@ -192,8 +194,11 @@ function checkedThisStreet(s: HandState, p: number): boolean {
  *
  * 多人数では、k 人全員に勝つ確率がおおよそ「1 人に勝つ確率の k 乗」になることを使い、
  * ポットオッズから求めた必要勝率を 1/k 乗して、ヘッズアップと同じ物差し（e）で比べる。
+ *
+ * `caution` は、フロップ以降の慎重さ（0 = CPU の普段の打ち方）。大きいほど、ベットに対して強い手でしか
+ * 続けず、ブラフもしない。プレイヤーの EV 計算で「この先は慎重に打つ」場合を試すために使う（ev.ts）。
  */
-export function policy(s: HandState, opts: Option[], hole: readonly [Card, Card] = s.holes[s.toAct]): Float64Array {
+export function policy(s: HandState, opts: Option[], hole: readonly [Card, Card] = s.holes[s.toAct], caution = 0): Float64Array {
   const e = strength(hole, s.board);
   const p = s.toAct;
   const tc = toCall(s);
@@ -248,8 +253,11 @@ export function policy(s: HandState, opts: Option[], hole: readonly [Card, Card]
       const odds = tc / (P + tc);
       const oddsF = Math.min(1.5, Math.max(0.3, (0.3 / odds) ** 2));
       const sizeF = Math.min(1, Math.max(0.25, 4 / (tc / BB))) ** 0.6; // 大きな額（3bet・オールイン）ほど厳しく
-      const contPct = base * oddsF * sizeF;
-      const pCont = sigmoid((contPct - t) * 30);
+      // 4bet 以上の応酬では、自分もすでに強いレンジに絞られている。そこからさらに降りすぎると、
+      // 相手はどんな手でもオールインするだけで得をするので、続ける割合に下限を設ける。
+      const contPct = Math.max(base * oddsF * sizeF, raisesNow >= 3 ? (iRaised ? TUNE.vs4betMin : TUNE.vs4betMin / 3) : 0);
+      // 続けるレンジが狭いほど境目をはっきりさせる（緩いままだと、AA のような最強の手まで降りてしまう）。
+      const pCont = sigmoid((contPct - t) * Math.max(30, 4 / contPct));
       const raiseShare = sigmoid((contPct * 0.35 - t) * 40);
       pFold = 1 - pCont;
       pAggr = pCont * raiseShare;
@@ -271,7 +279,7 @@ export function policy(s: HandState, opts: Option[], hole: readonly [Card, Card]
     // ポットが大きく育っている（何度も賭けが入った）ほど、相手のレンジは強い。
     const bigPot = TUNE.bigPot * Math.max(0, Math.log2(P / (10 * BB)));
     const required = Math.max(perOpp(odds + 0.04), TUNE.callBase + TUNE.callSlope * Math.min(betRatio, 1.5) + overbet + vsRaise + commit + bigPot + 0.03 * (k - 1)) +
-      (s.street >= 2 ? TUNE.lateStreet : 0);
+      (s.street >= 2 ? TUNE.lateStreet : 0) + caution;
     const pCont = sigmoid((e - required) * 16);
     let raiseShare = sigmoid((e - 0.8 - 0.02 * (k - 1)) * 18);
     if (checkedThisStreet(s, p) && raisesNow === 1) {
@@ -294,9 +302,9 @@ export function policy(s: HandState, opts: Option[], hole: readonly [Card, Card]
       // プロはここでほとんどベットしない（相手の C ベットを待ち、強い手はチェックレイズで返す）。
       pAggr = 0.03 + 0.05 * value;
     } else {
-      const bluff = s.street > 0 && e < TUNE.bluffBelow ? TUNE.bluffFreq / k ** 1.5 : 0; // ブラフは相手が多いほど通らない
+      const bluff = caution === 0 && s.street > 0 && e < TUNE.bluffBelow ? TUNE.bluffFreq / k ** 1.5 : 0; // ブラフは相手が多いほど通らない
       // C ベット: 主導権を持っている人が続けて打つ。相手が多いほど控えめ（誰かが当たっている可能性が高い）。
-      const cbet = A === p && raisesNow === 0 ? TUNE.cbet / k ** 1.5 : 0;
+      const cbet = caution === 0 && A === p && raisesNow === 0 ? TUNE.cbet / k ** 1.5 : 0;
       pAggr = Math.min(1, value + bluff + cbet * (1 - value));
     }
     pPassive = 1 - pAggr;
