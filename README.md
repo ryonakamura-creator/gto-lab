@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/ryonakamura-creator/gto-lab/actions/workflows/ci.yml/badge.svg)](https://github.com/ryonakamura-creator/gto-lab/actions/workflows/ci.yml)
 
-**デモ: [ryonakamura-creator.github.io/gto-lab](https://ryonakamura-creator.github.io/gto-lab/)**（フロントエンドのみ。成績分析以外の全機能が動きます）
+**デモ: [ryonakamura-creator.github.io/gto-lab](https://ryonakamura-creator.github.io/gto-lab/)**（ログイン・ハンド保存・成績分析まで動きます。サーバーは無料プランのため、しばらく使われていないと「ログイン / 登録」が出るまで 1 分ほどかかります。CPU 対戦などはその間も使えます）
 
 ポーカーの GTO（ゲーム理論最適）戦略を、**外部ライブラリなしでゼロから実装した** CFR ソルバーで計算し、学習できる Web アプリです。
 役判定エンジン・エクイティ計算・ナッシュ均衡ソルバー・トレーナーをすべて TypeScript で書き、正しさを数学的に検証できる形でテストしています。
@@ -28,7 +28,7 @@ flowchart LR
 | 部分 | 担当 | 動く場所 |
 |---|---|---|
 | 役判定・ソルバー・EV 計算 | TypeScript（ブラウザの Web Worker） | 公開デモ（GitHub Pages）・ローカル |
-| ログイン・ハンド保存・成績の集計・復習 | Ruby on Rails 8 + PostgreSQL | **ローカル（Docker Compose）と GitHub Codespaces のみ**。サーバーへのデプロイはしていません |
+| ログイン・ハンド保存・成績の集計・復習 | Ruby on Rails 8 + PostgreSQL | 公開デモ（Render ＋ Neon）・ローカル（Docker Compose）・GitHub Codespaces |
 
 計算をブラウザ側に置いたのは、1 場面ごとに数千回のシミュレーションをするため、サーバーで回すとユーザー数に比例してサーバー負荷が増えるからです。Rails はブラウザから送られてきた「各アクションの EV」を受け取り、そこから最善手・損失・場面の種類・評価を計算して保存・集計します。
 
@@ -66,7 +66,7 @@ flowchart LR
 - 表示する EV は「GTO の EV」ではなく**この CPU を相手にした場合の EV**です。CPU には癖があるので、それを突く手が最善になることもあります。
 
 ### 3. Rails バックエンド（[backend](backend)）
-- **計算はブラウザ、データの保存と分析はサーバー**と役割を分けた構成。重い EV 計算はクライアント（Web Worker）で行い、Rails は計算結果を受け取って保存・集計する。サーバーがない GitHub Pages 版でも、成績分析以外はすべて動く。
+- **計算はブラウザ、データの保存と分析はサーバー**と役割を分けた構成。重い EV 計算はクライアント（Web Worker）で行い、Rails は計算結果を受け取って保存・集計する。サーバーが止まっていても、成績分析以外はすべて動く。
 - **認証**: `has_secure_password`（bcrypt）と Rails 8 の `generates_token_for` による Bearer トークン。パスワードを変更すると古いトークンは自動で無効になる。ログイン API には `rate_limit` で総当たり対策。
 - **データ設計**: `users` → `hand_records` → `decisions`。1 ハンドと全判断を 1 トランザクションで保存し、1 つでも不正なら丸ごと保存しない。送られてくるのは「各アクションの EV の一覧」と「選んだアクション」だけで、最善手・損失・場面の種類・評価はそこから**サーバー側で導出**して保存する（[decision.rb](backend/app/models/decision.rb)）。シミュレーション自体はサーバーでは行わない（制約は下の「既知の制約」を参照）。
 - **集計は DB 側で**: 苦手な場面の集計は `GROUP BY` と集計関数で PostgreSQL に任せる（[stats_query.rb](backend/app/services/stats_query.rb)）。よく使う検索には複合インデックスと、「未復習のミス」だけを対象にした**部分インデックス**を張っている。
@@ -108,10 +108,11 @@ flowchart LR
 - **EV の値はクライアントが計算したもの**: サーバーは EV の一覧から最善手や損失を導くだけで、EV そのものが正しいかは検証していません。改ざんされても影響するのはその人自身の成績だけなので、サーバー負荷とのトレードオフとして許容しています。ランキングなど他人と比べる機能を作るなら、サーバー側で再計算（または抜き取り検証）が必要です。
 - **トークンを localStorage に保存している**: 実装が単純な反面、XSS があるとトークンを盗まれます。React の自動エスケープに頼り、`dangerouslySetInnerHTML` は使っていません。対策として、本番ビルドには Content-Security-Policy を入れ、外部スクリプトの読み込みと、自分のオリジン（と設定した API）以外への通信を禁止しています（[vite.config.ts](vite.config.ts)）。さらに安全にするなら、HttpOnly Cookie ＋ CSRF 対策に移すのが次の改善です。
 - **表示する EV は「この CPU 相手」の EV**: CPU の戦略は GTO ではないので、EV が最大の手が GTO の正解とは限りません。
-- **CORS は有効にしていない**: フロントエンドは同じオリジンのプロキシ経由で API を呼ぶので不要です。`origins "*"` のような広い許可は入れていません（[cors.rb](backend/config/initializers/cors.rb)）。
+- **CORS は 1 つのオリジンだけ許可**: 公開版は画面（GitHub Pages）と API（Render）のドメインが違うため、`FRONTEND_ORIGIN` に書いたオリジンだけを許可しています。`origins "*"` のような広い許可は入れていません。ローカルと Codespaces ではプロキシ経由で同じオリジンになるので、CORS は無効のままです（[cors.rb](backend/config/initializers/cors.rb)）。
 - **AI コーチは本物の API でまだ評価していない**: テストは決まった答えを返す偽のクライアントで行っています。`coach:eval` は用意してありますが、API キーと料金が必要なため、実際の Claude での検証通過率はまだ測っていません。
 - **AI コーチに送るデータ**: 送るのは場面の情報（手札・ボード・EV・勝率など）だけで、メールアドレスや名前は送りません。`claude-opus-5-6` は Anthropic 側で 30 日間データが保持されるモデルです。
-- **Rails は未デプロイ**: 公開デモはフロントエンドのみで、バックエンドはローカルまたは Codespaces で動かします。
+- **公開デモでは AI コーチはオフ**: API の料金がかかるため、公開版には API キーを設定していません。ボタンを押すと、使えないことを案内します。
+- **公開デモのサーバーは無料プラン**: 15 分アクセスがないと止まり、次のアクセスで起動し直します。画面は最大 90 秒待ち、その間は「サーバー起動中…」と表示します。
 
 ## アーキテクチャ
 
@@ -186,7 +187,7 @@ docker compose exec api bin/rails coach:eval   # AI コーチの精度を測る�
 
 - **フロントエンド**: TypeScript (strict) / React 18 / Vite / Vitest / Web Workers
 - **バックエンド**: Ruby 3.3 / Ruby on Rails 8（API モード）/ PostgreSQL 16 / RSpec / FactoryBot / Claude API（anthropic gem）
-- **インフラ**: Docker Compose / GitHub Codespaces / GitHub Actions（フロント・バックエンドの CI と GitHub Pages への自動デプロイ）
+- **インフラ**: Docker Compose / GitHub Codespaces / GitHub Actions（フロント・バックエンドの CI と GitHub Pages への自動デプロイ）/ Render（Rails API）/ Neon（PostgreSQL）
 
 ## 今後の展望
 
