@@ -1,0 +1,692 @@
+{
+ "stats": {
+  "summary": {
+   "hands": 150,
+   "net_bb": -93.14,
+   "bb_per_100": -62.1,
+   "decisions": 276,
+   "avg_ev_loss": 1.542,
+   "good_rate": 0.815,
+   "unreviewed_mistakes": 51
+  },
+  "spots": [
+   {
+    "spot_type": "preflop_vs_3bet",
+    "label": "プリフロップ: 3bet 以上に対して",
+    "count": 26,
+    "avg_ev_loss": 4.432,
+    "total_ev_loss": 115.23,
+    "mistake_rate": 0.346
+   },
+   {
+    "spot_type": "flop_facing_bet",
+    "label": "フロップ: ベットに対して",
+    "count": 18,
+    "avg_ev_loss": 4.193,
+    "total_ev_loss": 75.48,
+    "mistake_rate": 0.278
+   },
+   {
+    "spot_type": "river_first",
+    "label": "リバー: 先に行動（相手のベットなし）",
+    "count": 6,
+    "avg_ev_loss": 9.781,
+    "total_ev_loss": 58.68,
+    "mistake_rate": 0.333
+   },
+   {
+    "spot_type": "preflop_vs_open",
+    "label": "プリフロップ: オープンレイズに対して",
+    "count": 84,
+    "avg_ev_loss": 0.519,
+    "total_ev_loss": 43.62,
+    "mistake_rate": 0.143
+   },
+   {
+    "spot_type": "turn_first",
+    "label": "ターン: 先に行動（相手のベットなし）",
+    "count": 16,
+    "avg_ev_loss": 1.626,
+    "total_ev_loss": 26.01,
+    "mistake_rate": 0.313
+   },
+   {
+    "spot_type": "flop_facing_bet_multiway",
+    "label": "フロップ: ベットに対して（3 人以上）",
+    "count": 7,
+    "avg_ev_loss": 3.361,
+    "total_ev_loss": 23.53,
+    "mistake_rate": 0.286
+   },
+   {
+    "spot_type": "preflop_unopened",
+    "label": "プリフロップ: 誰もレイズしていない（参加するか）",
+    "count": 67,
+    "avg_ev_loss": 0.335,
+    "total_ev_loss": 22.43,
+    "mistake_rate": 0.119
+   },
+   {
+    "spot_type": "river_facing_bet",
+    "label": "リバー: ベットに対して",
+    "count": 7,
+    "avg_ev_loss": 2.888,
+    "total_ev_loss": 20.21,
+    "mistake_rate": 0.286
+   },
+   {
+    "spot_type": "flop_first",
+    "label": "フロップ: 先に行動（相手のベットなし）",
+    "count": 18,
+    "avg_ev_loss": 0.977,
+    "total_ev_loss": 17.59,
+    "mistake_rate": 0.222
+   },
+   {
+    "spot_type": "flop_first_multiway",
+    "label": "フロップ: 先に行動（相手のベットなし）（3 人以上）",
+    "count": 10,
+    "avg_ev_loss": 1.59,
+    "total_ev_loss": 15.9,
+    "mistake_rate": 0.2
+   },
+   {
+    "spot_type": "turn_first_multiway",
+    "label": "ターン: 先に行動（相手のベットなし）（3 人以上）",
+    "count": 5,
+    "avg_ev_loss": 1.36,
+    "total_ev_loss": 6.8,
+    "mistake_rate": 0
+   },
+   {
+    "spot_type": "river_first_multiway",
+    "label": "リバー: 先に行動（相手のベットなし）（3 人以上）",
+    "count": 1,
+    "avg_ev_loss": 0,
+    "total_ev_loss": 0,
+    "mistake_rate": 0
+   },
+   {
+    "spot_type": "turn_facing_bet_multiway",
+    "label": "ターン: ベットに対して（3 人以上）",
+    "count": 1,
+    "avg_ev_loss": 0,
+    "total_ev_loss": 0,
+    "mistake_rate": 0
+   },
+   {
+    "spot_type": "river_facing_bet_multiway",
+    "label": "リバー: ベットに対して（3 人以上）",
+    "count": 1,
+    "avg_ev_loss": 0,
+    "total_ev_loss": 0,
+    "mistake_rate": 0
+   },
+   {
+    "spot_type": "turn_facing_bet",
+    "label": "ターン: ベットに対して",
+    "count": 9,
+    "avg_ev_loss": 0,
+    "total_ev_loss": 0,
+    "mistake_rate": 0
+   }
+  ],
+  "daily": [
+   {
+    "date": "2026-12-23",
+    "hands": 150,
+    "net_bb": -93.14
+   }
+  ]
+ },
+ "reviews": [
+  {
+   "id": 420,
+   "street": 1,
+   "street_name": "flop",
+   "board": "9d3dAh",
+   "hole_cards": "TsTh",
+   "hero_button": false,
+   "players_in_hand": 2,
+   "position": "BB",
+   "pot_bb": 34.8,
+   "to_call_bb": 17.4,
+   "chosen_id": "call",
+   "chosen_label": "コール 17.4bb",
+   "best_id": "fold",
+   "best_label": "フォールド",
+   "chosen_ev": -57.182,
+   "best_ev": 0,
+   "ev_loss": 57.182,
+   "equity": 0.149,
+   "pot_odds": 0.3333333333333333,
+   "options": [
+    {
+     "ev": 0,
+     "id": "fold",
+     "label": "フォールド",
+     "stdErr": 0
+    },
+    {
+     "ev": -57.182,
+     "id": "call",
+     "label": "コール 17.4bb",
+     "stdErr": 1.304
+    },
+    {
+     "ev": -54.152,
+     "id": "raise3x",
+     "label": "レイズ 3倍（67.0bb）",
+     "stdErr": 1.078
+    },
+    {
+     "ev": -54.901,
+     "id": "raisePot",
+     "label": "レイズ ポット（74.5bb）",
+     "stdErr": 1.112
+    },
+    {
+     "ev": -43.936,
+     "id": "allin",
+     "label": "オールイン（96.5bb）",
+     "stdErr": 1.365
+    }
+   ],
+   "spot_type": "flop_facing_bet",
+   "spot_label": "フロップ: ベットに対して",
+   "grade": "mistake",
+   "reviewed_at": null,
+   "review_correct": null,
+   "coach": null
+  },
+  {
+   "id": 386,
+   "street": 3,
+   "street_name": "river",
+   "board": "3dTh9d6d6h",
+   "hole_cards": "5d8h",
+   "hero_button": false,
+   "players_in_hand": 2,
+   "position": "BB",
+   "pot_bb": 50,
+   "to_call_bb": 0,
+   "chosen_id": "check",
+   "chosen_label": "チェック",
+   "best_id": "allin",
+   "best_label": "オールイン（77.5bb）",
+   "chosen_ev": 0,
+   "best_ev": 31.283,
+   "ev_loss": 31.283,
+   "equity": 0,
+   "pot_odds": 0,
+   "options": [
+    {
+     "ev": 0,
+     "id": "check",
+     "label": "チェック",
+     "stdErr": 0
+    },
+    {
+     "ev": 6.296,
+     "id": "b33",
+     "label": "ベット 33%（16.5bb）",
+     "stdErr": 0.631
+    },
+    {
+     "ev": 8.268,
+     "id": "b66",
+     "label": "ベット 66%（33bb）",
+     "stdErr": 0.83
+    },
+    {
+     "ev": 15.72,
+     "id": "b100",
+     "label": "ベット ポット（50bb）",
+     "stdErr": 0.949
+    },
+    {
+     "ev": 31.283,
+     "id": "allin",
+     "label": "オールイン（77.5bb）",
+     "stdErr": 0.902
+    }
+   ],
+   "spot_type": "river_first",
+   "spot_label": "リバー: 先に行動（相手のベットなし）",
+   "grade": "mistake",
+   "reviewed_at": null,
+   "review_correct": null,
+   "coach": null
+  },
+  {
+   "id": 404,
+   "street": 3,
+   "street_name": "river",
+   "board": "9c7s6sJs3d",
+   "hole_cards": "8cTh",
+   "hero_button": false,
+   "players_in_hand": 2,
+   "position": "CO",
+   "pot_bb": 12,
+   "to_call_bb": 0,
+   "chosen_id": "check",
+   "chosen_label": "チェック",
+   "best_id": "allin",
+   "best_label": "オールイン（95bb）",
+   "chosen_ev": 11.962,
+   "best_ev": 39.362,
+   "ev_loss": 27.4,
+   "equity": 0.9968,
+   "pot_odds": 0,
+   "options": [
+    {
+     "ev": 11.962,
+     "id": "check",
+     "label": "チェック",
+     "stdErr": 0.013
+    },
+    {
+     "ev": 28.94,
+     "id": "b33",
+     "label": "ベット 33%（4.0bb）",
+     "stdErr": 0.635
+    },
+    {
+     "ev": 33.775,
+     "id": "b66",
+     "label": "ベット 66%（7.9bb）",
+     "stdErr": 0.66
+    },
+    {
+     "ev": 37.922,
+     "id": "b100",
+     "label": "ベット ポット（12bb）",
+     "stdErr": 0.681
+    },
+    {
+     "ev": 39.362,
+     "id": "allin",
+     "label": "オールイン（95bb）",
+     "stdErr": 0.873
+    }
+   ],
+   "spot_type": "river_first",
+   "spot_label": "リバー: 先に行動（相手のベットなし）",
+   "grade": "mistake",
+   "reviewed_at": null,
+   "review_correct": null,
+   "coach": null
+  },
+  {
+   "id": 297,
+   "street": 0,
+   "street_name": "preflop",
+   "board": "",
+   "hole_cards": "2d8c",
+   "hero_button": false,
+   "players_in_hand": 2,
+   "position": "BB",
+   "pot_bb": 42.5,
+   "to_call_bb": 21,
+   "chosen_id": "call",
+   "chosen_label": "コール 21bb",
+   "best_id": "allin",
+   "best_label": "オールイン（100bb）",
+   "chosen_ev": -14.759,
+   "best_ev": 9.196,
+   "ev_loss": 23.955,
+   "equity": 0.2418,
+   "pot_odds": 0.33070866141732286,
+   "options": [
+    {
+     "ev": 0,
+     "id": "fold",
+     "label": "フォールド",
+     "stdErr": 0
+    },
+    {
+     "ev": -14.759,
+     "id": "call",
+     "label": "コール 21bb",
+     "stdErr": 1.025
+    },
+    {
+     "ev": 2.808,
+     "id": "raise3x",
+     "label": "レイズ 3倍（94.5bb）",
+     "stdErr": 1.309
+    },
+    {
+     "ev": 9.196,
+     "id": "allin",
+     "label": "オールイン（100bb）",
+     "stdErr": 1.342
+    }
+   ],
+   "spot_type": "preflop_vs_3bet",
+   "spot_label": "プリフロップ: 3bet 以上に対して",
+   "grade": "mistake",
+   "reviewed_at": null,
+   "review_correct": null,
+   "coach": null
+  },
+  {
+   "id": 306,
+   "street": 0,
+   "street_name": "preflop",
+   "board": "",
+   "hole_cards": "Js8d",
+   "hero_button": true,
+   "players_in_hand": 2,
+   "position": "BTN",
+   "pot_bb": 135,
+   "to_call_bb": 68.5,
+   "chosen_id": "call",
+   "chosen_label": "コール 68.5bb",
+   "best_id": "fold",
+   "best_label": "フォールド",
+   "chosen_ev": -23.608,
+   "best_ev": 0,
+   "ev_loss": 23.608,
+   "equity": 0.2608,
+   "pot_odds": 0.3366093366093366,
+   "options": [
+    {
+     "ev": 0,
+     "id": "fold",
+     "label": "フォールド",
+     "stdErr": 0
+    },
+    {
+     "ev": -23.608,
+     "id": "call",
+     "label": "コール 68.5bb",
+     "stdErr": 1.682
+    }
+   ],
+   "spot_type": "preflop_vs_3bet",
+   "spot_label": "プリフロップ: 3bet 以上に対して",
+   "grade": "mistake",
+   "reviewed_at": null,
+   "review_correct": null,
+   "coach": null
+  },
+  {
+   "id": 338,
+   "street": 0,
+   "street_name": "preflop",
+   "board": "",
+   "hole_cards": "5s5d",
+   "hero_button": true,
+   "players_in_hand": 3,
+   "position": "BTN",
+   "pot_bb": 33.5,
+   "to_call_bb": 20,
+   "chosen_id": "call",
+   "chosen_label": "コール 20bb",
+   "best_id": "allin",
+   "best_label": "オールイン（100bb）",
+   "chosen_ev": -11.436,
+   "best_ev": 5.587,
+   "ev_loss": 17.023,
+   "equity": 0.2661111111111111,
+   "pot_odds": 0.37383177570093457,
+   "options": [
+    {
+     "ev": 0,
+     "id": "fold",
+     "label": "フォールド",
+     "stdErr": 0
+    },
+    {
+     "ev": -11.436,
+     "id": "call",
+     "label": "コール 20bb",
+     "stdErr": 1.904
+    },
+    {
+     "ev": 3.987,
+     "id": "raise3x",
+     "label": "レイズ 3倍（67.5bb）",
+     "stdErr": 1.72
+    },
+    {
+     "ev": 5.587,
+     "id": "allin",
+     "label": "オールイン（100bb）",
+     "stdErr": 1.925
+    }
+   ],
+   "spot_type": "preflop_vs_3bet",
+   "spot_label": "プリフロップ: 3bet 以上に対して",
+   "grade": "mistake",
+   "reviewed_at": null,
+   "review_correct": null,
+   "coach": null
+  },
+  {
+   "id": 231,
+   "street": 3,
+   "street_name": "river",
+   "board": "Ad7s8d3c3h",
+   "hole_cards": "Js8c",
+   "hero_button": false,
+   "players_in_hand": 2,
+   "position": "CO",
+   "pot_bb": 33,
+   "to_call_bb": 16.5,
+   "chosen_id": "fold",
+   "chosen_label": "フォールド",
+   "best_id": "call",
+   "best_label": "コール 16.5bb",
+   "chosen_ev": 0,
+   "best_ev": 16.16,
+   "ev_loss": 16.16,
+   "equity": 0.6598,
+   "pot_odds": 0.3333333333333333,
+   "options": [
+    {
+     "ev": 0,
+     "id": "fold",
+     "label": "フォールド",
+     "stdErr": 0
+    },
+    {
+     "ev": 16.16,
+     "id": "call",
+     "label": "コール 16.5bb",
+     "stdErr": 0.408
+    },
+    {
+     "ev": 10.105,
+     "id": "raise3x",
+     "label": "レイズ 3倍（49.5bb）",
+     "stdErr": 0.908
+    },
+    {
+     "ev": 7.42,
+     "id": "raisePot",
+     "label": "レイズ ポット（66bb）",
+     "stdErr": 1.03
+    },
+    {
+     "ev": 6.522,
+     "id": "allin",
+     "label": "オールイン（92bb）",
+     "stdErr": 1.13
+    }
+   ],
+   "spot_type": "river_facing_bet",
+   "spot_label": "リバー: ベットに対して",
+   "grade": "mistake",
+   "reviewed_at": null,
+   "review_correct": null,
+   "coach": null
+  },
+  {
+   "id": 210,
+   "street": 1,
+   "street_name": "flop",
+   "board": "5h5sQs",
+   "hole_cards": "QdAs",
+   "hero_button": false,
+   "players_in_hand": 3,
+   "position": "SB",
+   "pot_bb": 12.45,
+   "to_call_bb": 4.95,
+   "chosen_id": "call",
+   "chosen_label": "コール 5.0bb",
+   "best_id": "raise3x",
+   "best_label": "レイズ 3倍（14.8bb）",
+   "chosen_ev": 13.202,
+   "best_ev": 25.865,
+   "ev_loss": 12.663,
+   "equity": 0.6604444444444445,
+   "pot_odds": 0.28448275862068967,
+   "options": [
+    {
+     "ev": 0,
+     "id": "fold",
+     "label": "フォールド",
+     "stdErr": 0
+    },
+    {
+     "ev": 13.202,
+     "id": "call",
+     "label": "コール 5.0bb",
+     "stdErr": 1.969
+    },
+    {
+     "ev": 25.865,
+     "id": "raise3x",
+     "label": "レイズ 3倍（14.8bb）",
+     "stdErr": 1.924
+    },
+    {
+     "ev": 21.826,
+     "id": "raisePot",
+     "label": "レイズ ポット（22.4bb）",
+     "stdErr": 1.96
+    },
+    {
+     "ev": 7.762,
+     "id": "allin",
+     "label": "オールイン（97.5bb）",
+     "stdErr": 1.573
+    }
+   ],
+   "spot_type": "flop_facing_bet_multiway",
+   "spot_label": "フロップ: ベットに対して（3 人以上）",
+   "grade": "mistake",
+   "reviewed_at": null,
+   "review_correct": null,
+   "coach": null
+  },
+  {
+   "id": 342,
+   "street": 0,
+   "street_name": "preflop",
+   "board": "",
+   "hole_cards": "5hTh",
+   "hero_button": false,
+   "players_in_hand": 2,
+   "position": "CO",
+   "pot_bb": 18.5,
+   "to_call_bb": 7,
+   "chosen_id": "call",
+   "chosen_label": "コール 7bb",
+   "best_id": "raise3x",
+   "best_label": "レイズ 3倍（31.5bb）",
+   "chosen_ev": -2.209,
+   "best_ev": 10.188,
+   "ev_loss": 12.397,
+   "equity": 0.3292,
+   "pot_odds": 0.27450980392156865,
+   "options": [
+    {
+     "ev": 0,
+     "id": "fold",
+     "label": "フォールド",
+     "stdErr": 0
+    },
+    {
+     "ev": -2.209,
+     "id": "call",
+     "label": "コール 7bb",
+     "stdErr": 0.995
+    },
+    {
+     "ev": 10.188,
+     "id": "raise3x",
+     "label": "レイズ 3倍（31.5bb）",
+     "stdErr": 0.671
+    },
+    {
+     "ev": 8.894,
+     "id": "allin",
+     "label": "オールイン（100bb）",
+     "stdErr": 0.893
+    }
+   ],
+   "spot_type": "preflop_vs_3bet",
+   "spot_label": "プリフロップ: 3bet 以上に対して",
+   "grade": "mistake",
+   "reviewed_at": null,
+   "review_correct": null,
+   "coach": null
+  },
+  {
+   "id": 258,
+   "street": 0,
+   "street_name": "preflop",
+   "board": "",
+   "hole_cards": "4c9s",
+   "hero_button": false,
+   "players_in_hand": 3,
+   "position": "UTG",
+   "pot_bb": 15,
+   "to_call_bb": 9.5,
+   "chosen_id": "call",
+   "chosen_label": "コール 9.5bb",
+   "best_id": "raise3x",
+   "best_label": "レイズ 3倍（31.5bb）",
+   "chosen_ev": -8.489,
+   "best_ev": 3.801,
+   "ev_loss": 12.29,
+   "equity": 0.18600000000000003,
+   "pot_odds": 0.3877551020408163,
+   "options": [
+    {
+     "ev": 0,
+     "id": "fold",
+     "label": "フォールド",
+     "stdErr": 0
+    },
+    {
+     "ev": -8.489,
+     "id": "call",
+     "label": "コール 9.5bb",
+     "stdErr": 0.933
+    },
+    {
+     "ev": 3.801,
+     "id": "raise3x",
+     "label": "レイズ 3倍（31.5bb）",
+     "stdErr": 0.95
+    },
+    {
+     "ev": -0.985,
+     "id": "allin",
+     "label": "オールイン（100bb）",
+     "stdErr": 1.324
+    }
+   ],
+   "spot_type": "preflop_vs_3bet",
+   "spot_label": "プリフロップ: 3bet 以上に対して",
+   "grade": "mistake",
+   "reviewed_at": null,
+   "review_correct": null,
+   "coach": null
+  }
+ ]
+}

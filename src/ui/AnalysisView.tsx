@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { answerReview, fetchReviews, fetchStats, isRemoteApi, type SavedDecision, type Stats } from '../api/client';
 import { CoachPanel } from './CoachPanel';
 import { parseCards } from '../engine/cards';
 import { STREET_NAMES } from '../game/holdem';
 import { useAuth } from './auth';
 import { PlayingCard } from './PlayingCard';
+import { SAMPLE, checkAnswer, withoutReview, type Report } from './sample';
 import { Term } from './Term';
 
 const sign = (v: number, d = 2) => `${v >= 0 ? '+' : ''}${v.toFixed(d)}`;
@@ -16,6 +17,7 @@ export function AnalysisView() {
   const [stats, setStats] = useState<Stats | null>(null);
   const [reviews, setReviews] = useState<SavedDecision[]>([]);
   const [error, setError] = useState('');
+  const [showSample, setShowSample] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -25,35 +27,65 @@ export function AnalysisView() {
   }, []);
   useEffect(() => { if (user) void load(); }, [user, load]);
 
-  if (backend === 'checking') return <section className="panel"><p className="sub">サーバーに接続しています…{isRemoteApi && '（しばらく使われていないと、サーバーの起動に 1 分ほどかかります）'}</p></section>;
-  if (backend === 'offline') {
-    return (
-      <section className="panel">
-        <h2>成績分析（Rails バックエンドが必要です）</h2>
-        <p className="sub">
-          この画面は、CPU 対戦の全ハンドを <b>Ruby on Rails + PostgreSQL</b> のサーバーに保存し、場面ごとの損失を SQL で集計して「苦手な場面」と「復習問題」を出す機能です。
-          公開中のデモ（GitHub Pages）にはサーバーがないため、ここでは使えません。
-        </p>
-        <p className="sub" style={{ marginBottom: 0 }}>
-          手元で動かすには、リポジトリで <code>docker compose up</code> と <code>npm run dev</code> を実行してください（GitHub Codespaces でも起動できます）。手順は README にあります。
-        </p>
-      </section>
-    );
-  }
   if (!user) {
+    if (showSample) return <SampleReport onClose={() => setShowSample(false)} />;
     return (
       <section className="panel">
         <h2>成績分析</h2>
-        <p className="sub" style={{ marginBottom: 0 }}>右上の「ログイン / 登録」からログインすると、CPU 対戦のハンドが自動で保存され、ここで苦手な場面を分析・復習できます。</p>
+        <p className="sub">
+          CPU 対戦の全ハンドを <b>Ruby on Rails + PostgreSQL</b> のサーバーに保存し、場面ごとの損失を集計して「苦手な場面」と「復習問題」を出す画面です。
+        </p>
+        <p className="sub">
+          {backend === 'checking' && <>サーバーに接続しています…{isRemoteApi && '（しばらく使われていないと、サーバーの起動に 1 分ほどかかります）'}待っている間に、サンプルを見られます。</>}
+          {backend === 'online' && '右上の「ログイン / 登録」からログインすると、あなたのハンドが自動で保存されます。登録しなくても、サンプルで内容を見られます。'}
+          {backend === 'offline' && (isRemoteApi
+            ? 'いまサーバーにつながりません。少し待ってから再読み込みしてください。サンプルはサーバーなしで見られます。'
+            : <>サーバーが動いていません。手元で動かすには、リポジトリで <code>docker compose up</code> と <code>npm run dev</code> を実行してください（手順は README にあります）。サンプルはサーバーなしで見られます。</>)}
+        </p>
+        <button className="btn" onClick={() => setShowSample(true)}>サンプルを見る</button>
       </section>
     );
   }
 
+  return (
+    <ReportView stats={stats} error={error}>
+      <ReviewQuiz items={reviews} answer={answerReview} onDone={load} coach />
+      {backendInfo && <p className="hint">バックエンド: Ruby on Rails {backendInfo.rails} / Ruby {backendInfo.ruby} / PostgreSQL</p>}
+    </ReportView>
+  );
+}
+
+/** ログインしなくても見られるサンプル。復習の答え合わせもブラウザの中だけで行う。 */
+function SampleReport({ onClose }: { onClose: () => void }) {
+  const [report, setReport] = useState<Report>(SAMPLE);
+  return (
+    <ReportView stats={report.stats} notice={
+      <section className="panel">
+        <h2>サンプルを表示しています</h2>
+        <p className="sub">
+          これは実在の人の成績ではありません。「降りずにコールしすぎる」クセをつけた自動プレイヤーに 5 人対戦を {SAMPLE.stats.summary.hands} ハンド打たせ、このアプリの EV 計算と Rails の集計にかけた結果です。
+          下の復習も解けます（結果は保存されません）。「最善」はこの CPU を相手にした計算上の答えなので、一般的な定石とは違うことがあります。
+        </p>
+        <button className="btn secondary" onClick={onClose}>サンプルを閉じる</button>
+      </section>
+    }>
+      <ReviewQuiz
+        items={report.reviews}
+        answer={async (id, choiceId) => checkAnswer(report.reviews.find((d) => d.id === id)!, choiceId)}
+        onDone={(id) => setReport((r) => withoutReview(r, id))}
+      />
+    </ReportView>
+  );
+}
+
+/** 成績のまとめと「苦手な場面」の表。自分の成績とサンプルの両方で使う。 */
+function ReportView({ stats, error, notice, children }: { stats: Stats | null; error?: string; notice?: ReactNode; children: ReactNode }) {
   const sum = stats?.summary;
   const maxLoss = Math.max(0.01, ...(stats?.spots ?? []).map((sp) => sp.total_ev_loss));
 
   return (
     <div className="stack">
+      {notice}
       {error && <p className="error">{error}</p>}
       <section className="play-stats wide">
         <div className="stat"><div className="k">保存したハンド</div><div className="v">{sum?.hands ?? '—'}</div></div>
@@ -92,15 +124,19 @@ export function AnalysisView() {
         )}
       </section>
 
-      <ReviewQuiz items={reviews} onDone={load} />
-
-      {backendInfo && <p className="hint">バックエンド: Ruby on Rails {backendInfo.rails} / Ruby {backendInfo.ruby} / PostgreSQL</p>}
+      {children}
     </div>
   );
 }
 
 /** 過去にミスした場面を、損失の大きい順に 1 問ずつ出し直す。 */
-function ReviewQuiz({ items, onDone }: { items: SavedDecision[]; onDone: () => void }) {
+function ReviewQuiz({ items, answer: check, onDone, coach = false }: {
+  items: SavedDecision[];
+  answer: typeof answerReview;
+  onDone: (id: number) => void;
+  /** AI コーチを使えるか（サーバーに保存した判断だけ）。 */
+  coach?: boolean;
+}) {
   const [result, setResult] = useState<{ correct: boolean; loss: number; decision: SavedDecision; choiceId: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const d = result?.decision ?? items[0];
@@ -116,7 +152,7 @@ function ReviewQuiz({ items, onDone }: { items: SavedDecision[]; onDone: () => v
 
   const answer = async (choiceId: string) => {
     setBusy(true);
-    try { setResult({ ...(await answerReview(d.id, choiceId)), choiceId }); } finally { setBusy(false); }
+    try { setResult({ ...(await check(d.id, choiceId)), choiceId }); } finally { setBusy(false); }
   };
   const best = Math.max(...d.options.map((o) => o.ev));
 
@@ -126,7 +162,7 @@ function ReviewQuiz({ items, onDone }: { items: SavedDecision[]; onDone: () => v
       <p className="sub">以前ミスした場面です。今度はどうしますか？ 損失の大きかった順に出題します。</p>
       <div className="review-spot">
         <div>
-          <div className="hint">{STREET_NAMES[d.street]} ・ あなたは {d.hero_button ? 'SB（ボタン）' : 'BB'}</div>
+          <div className="hint">{STREET_NAMES[d.street]} ・ あなたは {d.position || (d.hero_button ? 'SB（ボタン）' : 'BB')}</div>
           <div className="row" style={{ gap: 6, marginTop: 6 }}>
             {parseCards(d.hole_cards).map((c) => <PlayingCard key={c} card={c} />)}
             {d.board && <span style={{ width: 16 }} />}
@@ -149,9 +185,9 @@ function ReviewQuiz({ items, onDone }: { items: SavedDecision[]; onDone: () => v
         <div className={`feedback ${result.correct ? 'good' : 'bad'}`} style={{ marginTop: 12 }}>
           <b>{result.correct ? '正解！' : `まだ最善ではありません（−${result.loss.toFixed(2)}bb）`}</b>
           <span className="muted"> 最善: {d.best_label}（{sign(d.best_ev)}bb） ・ 前回のあなた: {d.chosen_label}（{sign(d.chosen_ev)}bb）</span>
-          <CoachPanel key={d.id} decision={d} />
+          {coach && <CoachPanel key={d.id} decision={d} />}
           <div className="row" style={{ marginTop: 10 }}>
-            <button className="btn" onClick={() => { setResult(null); onDone(); }}>次の問題</button>
+            <button className="btn" onClick={() => { setResult(null); onDone(d.id); }}>次の問題</button>
           </div>
         </div>
       )}
