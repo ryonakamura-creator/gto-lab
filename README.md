@@ -67,7 +67,7 @@ flowchart LR
 
 ### 3. Rails バックエンド（[backend](backend)）
 - **計算はブラウザ、データの保存と分析はサーバー**と役割を分けた構成。重い EV 計算はクライアント（Web Worker）で行い、Rails は計算結果を受け取って保存・集計する。サーバーが止まっていても、成績分析以外はすべて動く。
-- **認証**: `has_secure_password`（bcrypt）と Rails 8 の `generates_token_for` による Bearer トークン。パスワードを変更すると古いトークンは自動で無効になる。ログイン API には `rate_limit` で総当たり対策。
+- **認証**: `has_secure_password`（bcrypt）と Rails 8 の `generates_token_for` による Bearer トークン。パスワードを変更すると古いトークンは自動で無効になる。ログイン API には `rate_limit` で総当たり対策。新規登録も 1 IP あたり 1 時間 10 回、全体で 1 日 200 回までに制限。
 - **データ設計**: `users` → `hand_records` → `decisions`。1 ハンドと全判断を 1 トランザクションで保存し、1 つでも不正なら丸ごと保存しない。送られてくるのは「各アクションの EV の一覧」と「選んだアクション」だけで、最善手・損失・場面の種類・評価はそこから**サーバー側で導出**して保存する（[decision.rb](backend/app/models/decision.rb)）。シミュレーション自体はサーバーでは行わない（制約は下の「既知の制約」を参照）。
 - **集計は DB 側で**: 苦手な場面の集計は `GROUP BY` と集計関数で PostgreSQL に任せる（[stats_query.rb](backend/app/services/stats_query.rb)）。よく使う検索には複合インデックスと、「未復習のミス」だけを対象にした**部分インデックス**を張っている。
 - **機密情報の検査**: gitleaks で全コミット履歴を CI で検査（[secret-scan.yml](.github/workflows/secret-scan.yml)）。`master.key` などの秘密鍵は `.gitignore` で除外し、本番は環境変数で渡す前提。
@@ -79,7 +79,7 @@ flowchart LR
 - **答えの形を決める**: 解説は strict なツール入力（JSON スキーマ）で受け取り、理由ごとに「使った数字と、その元になった事実のキー」を申告させる。
 - **機械的に照合する**（[check.rb](backend/app/services/coach/check.rb)）: ① 挙げた最善手がシミュレーションの最善手と同じか、② 申告した数字が事実と一致するか、③ 文中の「〜bb」「〜%」がすべて事実か事実どうしの差（EV の差、勝率と必要勝率の差）で説明できるか、を確かめる。全角数字や丸め（30.49% →「約 30%」）は許す。
 - **1 回だけ書き直させる**（[explainer.rb](backend/app/services/coach/explainer.rb)）: 食い違いがあれば、何が違うかを `tool_result`（`is_error: true`）で返して書き直させる。それでも合わなければ**本文は画面に出さず**、合わなかった点だけを見せる。
-- **コストと安全**: 解説は判断ごとに DB に保存し、同じ場面では API を呼ばない。1 人 1 時間 20 回の `rate_limit`。API キーはサーバーの環境変数だけに置き、ブラウザには渡さない。テストでは本物の API の代わりに決まった答えを返すクライアントを使う（[fake_claude.rb](backend/spec/support/fake_claude.rb)）。
+- **コストと安全**: 解説は判断ごとに DB に保存し、同じ場面では API を呼ばない。回数は 1 人 1 時間 20 回に加えて、全体でも 1 時間 30 回・新しい解説は 24 時間 50 件までに制限（アカウントを増やしても料金が青天井にならない）。1 回の呼び出しは 60 秒で打ち切り、SDK の自動再試行は使わない。API キーはサーバーの環境変数だけに置き、ブラウザには渡さない。テストでは本物の API の代わりに決まった答えを返すクライアントを使う（[fake_claude.rb](backend/spec/support/fake_claude.rb)）。
 - **精度の測り方**: `bin/rails coach:eval` で、正解の分かっている 8 場面を解説させ、「1 回目で検証に通った割合」「最終的に通った割合」「トークン数と料金」を表示する（[coach.rake](backend/lib/tasks/coach.rake)）。プロンプトを変えたら、このタスクで前後を比べる。
 
 ### 5. 高速な役判定（[evaluator.ts](src/engine/evaluator.ts)）
