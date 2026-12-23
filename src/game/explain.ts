@@ -53,6 +53,8 @@ export function explain(a: Analysis): Explanation {
   const bestAggr = aggr[0];
   const ahead = ins.aheadNow;
   const k = ins.opponents;
+  // リバーは最後のカードなので、「次のカード」や「この先のストリート」の話はできない
+  const river = ins.street === 3;
 
   // ---------- 結論 ----------
   const summary: Part[] = [`最善は「${best.label}」（EV ${bb(best.ev)}）。`];
@@ -102,7 +104,10 @@ export function explain(a: Analysis): Explanation {
         p.push('コールに必要な勝率（', T('potodds', 'ポットオッズ'), `）は ${pct(a.potOdds)} ですが、推定レンジ相手の勝率は ${pct(a.equity)} しかありません。`);
       } else {
         p.push('推定レンジ相手の勝率は ', `${pct(a.equity)} で、コールに必要な勝率（`, T('potodds', 'ポットオッズ'), `）の ${pct(a.potOdds)} を上回っています。`);
-        p.push('ただ、勝率だけなら足りていても、この先のストリートでさらに賭けられたときに、降りるか高いコールをするかの苦しい選択が続きます（', T('reverse-implied', 'リバースインプライドオッズ'), '）。そのぶんを含めると、ここで降りる方が得です。');
+        if (river) p.push(k > 1
+          ? 'ただ、このあと別の相手がコールやレイズをしてくることもあります。そのぶんを含めると、ここで降りる方が得です。'
+          : 'ただ、差はごくわずかで、コールしてもほぼ五分です。');
+        else p.push('ただ、勝率だけなら足りていても、この先のストリートでさらに賭けられたときに、降りるか高いコールをするかの苦しい選択が続きます（', T('reverse-implied', 'リバースインプライドオッズ'), '）。そのぶんを含めると、ここで降りる方が得です。');
       }
     } else p.push('参加しても、この先で損をする場面の方が多くなります。');
     if (k > 1) p.push(`相手が ${k} 人いるので、全員に勝たないとポットを取れません。`);
@@ -118,6 +123,8 @@ export function explain(a: Analysis): Explanation {
       p.push(`勝率 ${pct(a.equity)} が、コールに必要な勝率 ${pct(a.potOdds)}（`, T('potodds', 'ポットオッズ'), '）を上回っているので、降りるより得です。');
     } else if (ins.outs >= 4) {
       p.push(`勝率 ${pct(a.equity)} は必要な勝率 ${pct(a.potOdds)} に届きませんが、ドローが完成したときに相手からさらにチップを取れる（`, T('implied-odds', 'インプライドオッズ'), '）ので、コールが得になります。');
+    } else if (river) {
+      p.push(`勝率 ${pct(a.equity)} は必要な勝率 ${pct(a.potOdds)} に${short <= 0.05 ? '少し' : ''}足りませんが、${k > 1 ? 'このあと別の相手が降りる分を含めると、' : ''}シミュレーションではコールがわずかに得という結果です。`);
     } else {
       p.push(`勝率 ${pct(a.equity)} は必要な勝率 ${pct(a.potOdds)} に${short <= 0.05 ? '少し' : ''}足りませんが、${ins.street === 0 ? 'フロップで強い手やドローになったときに大きく取れる分（' : ''}`, ...(ins.street === 0 ? [T('implied-odds', 'インプライドオッズ'), '）や、'] : []), `この先チェックで安く進めたり、相手がブラフをやめて降りたりする分を含めると、コールが得になります。`);
     }
@@ -133,10 +140,20 @@ export function explain(a: Analysis): Explanation {
     if (ins.aggressorBehind) {
       p.push('前のストリートでレイズした相手（主導権を持っている人）が後ろにいます。こういう場面ではチェックして相手の', T('cbet', 'C ベット'), 'を待つのが基本で、自分から打つ', T('donk', 'ドンクベット'), 'はほとんどしません。');
     }
-    if (ahead !== undefined && ahead >= 0.7) {
+    if (ahead !== undefined && ahead >= 0.7 && ins.inPosition) {
+      // 最後に行動するので、チェックすると相手はもうこのストリートでは打てない（チェックレイズはできない）
+      p.push(river
+        ? '強い手ですが、ベットしても弱い手は降り、コールやレイズをしてくるのは強い手が中心になります。チェックして、このままショーダウンで勝つ方が得です。'
+        : '強い手ですが、ここでベットすると相手の弱い手は降りてしまいます。チェックして弱く見せ、次のストリートで相手に打たせたり、コールさせたりする方が多くのチップを得られます。');
+    } else if (ahead !== undefined && ahead >= 0.7) {
       p.push('強い手ですが、ここでベットすると相手の弱い手は降りてしまいます。チェックして相手にベットさせ、', T('checkraise', 'チェックレイズ'), 'やコールで取る方が多くのチップを得られます。');
     } else if (ahead !== undefined && ahead >= 0.35) {
       p.push('中くらいの強さの手です。ベットすると、あなたより弱い手は降り、コールしてくるのはあなたより強い手が中心になります。チェックしてポットを大きくしすぎないこと（', T('potcontrol', 'ポットコントロール'), '）が得です。');
+    } else if (river) {
+      p.push(ahead !== undefined ? '負けていることが多い手です。リバーなので、もう次のカードで逆転することはありません。' : 'リバーなので、もう次のカードはありません。');
+      p.push(ins.inPosition
+        ? '無理にベットせず、チェックしてこのままショーダウンに進めば、追加のチップを失わずに済みます。'
+        : '無理にベットせず、チェックして追加のチップを使わずにショーダウンを目指すのが得です。');
     } else if (ahead !== undefined) {
       p.push('今は負けていることが多い手です。無理にベットせず、タダで次のカードを見られるならそれで十分です。');
     } else {
@@ -173,6 +190,7 @@ export function explain(a: Analysis): Explanation {
         p.push(`ブラフがその場で元を取るには、相手が ${pct(need)} 以上降りる必要があります（ベット額 ÷（ポット＋ベット額））。`);
         p.push(fold >= need
           ? `相手が降りるのは ${pct(fold)} なので、それだけで得になります。`
+          : river ? `その場で降りるのは ${pct(fold)} ですが、コールされて勝つ場合も含めると（続けてきたときは平均 ${bb(best.evIfContinued ?? 0)}）、全体ではチェックより得です。`
           : `その場で降りるのは ${pct(fold)} ですが、降りなかったときも、この先のストリートで相手が降りる分や逆転する分を含めて平均 ${bb(best.evIfContinued ?? 0)} になるので、全体ではチェックより得です。`);
       } else {
         p.push(`相手が ${pct(fold)} の確率で降りるので、打った方が得になります。`);
@@ -187,7 +205,7 @@ export function explain(a: Analysis): Explanation {
     const idx = (o: OptionEv) => SIZE_ORDER.indexOf(o.id);
     const bigger = sameFamily.filter((o) => idx(o) > idx(best)).sort((x, y) => y.ev - x.ev)[0];
     const smaller = sameFamily.filter((o) => idx(o) < idx(best)).sort((x, y) => y.ev - x.ev)[0];
-    if (best.id === 'allin' && ins.spr < 1.5) {
+    if (best.id === 'allin' && ins.spr < 1.5 && !river) {
       points.push([`残りスタックがポットの ${ins.spr.toFixed(1)} 倍（`, T('spr', 'SPR'), '）しかないので、小さく打っても結局最後まで賭けることになります。最初から全部賭けて、相手に降りる選択を迫る方が得です。']);
     } else if (bigger && bigger.id !== 'allin') {
       points.push([`大きく打つ（${bigger.label}）と、降りる割合は ${pct(fold)} → ${pct(bigger.foldNow ?? 0)} になりますが、続けてこられたときに失う額も増えます。今のサイズが最も効率的です（${bigger.label} の EV は ${bb(bigger.ev)}）。`]);
@@ -196,8 +214,8 @@ export function explain(a: Analysis): Explanation {
     }
   }
 
-  // ---------- 3. ポジション（理由が少ないときに補足） ----------
-  if (points.length < 3 && ins.street > 0 && (kind === 'call' || kind === 'check')) {
+  // ---------- 3. ポジション（理由が少ないときに補足。リバーはこのあとの展開がないので出さない） ----------
+  if (points.length < 3 && ins.street > 0 && !river && (kind === 'call' || kind === 'check')) {
     points.push(ins.inPosition
       ? ['あなたはこのあと最後に行動できる（', T('position', 'ポジション'), 'がある）ので、相手の行動を見てから次の判断ができます。']
       : ['あなたは先に行動する（', T('position', 'ポジション'), 'がない）ので、大きなポットを作ると不利になりやすい立場です。']);
