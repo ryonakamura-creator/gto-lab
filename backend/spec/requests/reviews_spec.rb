@@ -28,6 +28,20 @@ RSpec.describe "復習 API", type: :request do
     expect(Decision.find(id).review_correct).to be false
   end
 
+  it "対戦画面で「ほぼ最善」になる手（計算の誤差の範囲）は、復習でも正解にする" do
+    noisy = [{ "id" => "fold", "label" => "フォールド", "ev" => 0, "stdErr" => 0 }, { "id" => "call", "label" => "コール", "ev" => 1.0, "stdErr" => 0.4 },
+             { "id" => "raise", "label" => "レイズ", "ev" => 1.6, "stdErr" => 0.4 }]
+    hand_record = create(:hand_record, user:)
+    # 同じ手を対戦で選んでいれば「ほぼ最善」と評価される場面
+    expect(create(:decision, hand_record:, options: noisy, chosen_id: "call").grade).to eq "close"
+
+    decision = create(:decision, hand_record:, options: noisy, chosen_id: "fold")
+    expect(decision.grade).to eq "mistake"
+    patch "/api/reviews/#{decision.id}", params: { choice_id: "call" }, headers: auth_headers(user), as: :json
+    expect(json["correct"]).to be true
+    expect(json["loss"]).to eq 0.6
+  end
+
   it "存在しない選択肢は 422 を返し、復習済みにしない" do
     id = mistake_id
     patch "/api/reviews/#{id}", params: { choice_id: "nonexistent" }, headers: auth_headers(user), as: :json

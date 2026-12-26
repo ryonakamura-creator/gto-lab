@@ -13,10 +13,9 @@ module Api
       choice = decision.options.find { |o| o["id"] == params.require(:choice_id) }
       return render json: { error: "選択肢がありません" }, status: :unprocessable_content unless choice
 
-      loss = [decision.best_ev.to_f - choice["ev"].to_f, 0].max
-      correct = choice["id"] == decision.best_id || loss <= Decision::CLOSE_THRESHOLD_BB
+      correct = decision.grade_for(choice) != "mistake"
       decision.update!(reviewed_at: Time.current, review_correct: correct)
-      render json: { correct:, loss: loss.round(3), decision: }
+      render json: { correct:, loss: decision.loss_of(choice), decision: }
     end
   end
 end

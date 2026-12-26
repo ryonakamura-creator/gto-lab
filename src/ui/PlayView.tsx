@@ -5,14 +5,14 @@ import { mulberry32, randomSeed } from '../engine/rng';
 import { CPU_STYLES, policy, sample, setCpuStyle, type CpuStyle } from '../game/cpu';
 import type { Analysis, CpuDecision } from '../game/ev';
 import { BB, MAX_PLAYERS, STREET_NAMES, applyAction, describeAction, fmtBb, live, newHand, options, positionName, pot, raisesThisStreet, toCall, type HandState } from '../game/holdem';
-import { saveHand } from '../api/client';
+import { saveHand, type HandDto } from '../api/client';
 import { useAuth } from './auth';
 import { solver } from '../workers/client';
 import { PlayingCard } from './PlayingCard';
 import { Term } from './Term';
 import { AnalysisPanel } from './play/AnalysisPanel';
 import { Feedback, Review } from './play/HandReview';
-import { HAND_NAMES_JA, HERO, STATS_KEY, grade, loadStats, rolloutsFor, seatName, sign, toHandDto, type Decision, type Stats } from './play/model';
+import { HAND_NAMES_JA, HERO, STATS_KEY, grade, loadStats, newHandKey, rolloutsFor, seatName, sign, toHandDto, type Decision, type Stats } from './play/model';
 import { Seat } from './play/Seat';
 
 interface Game { state: HandState; history: CpuDecision[]; decisions: Decision[]; handNo: number }
@@ -28,12 +28,17 @@ export function PlayView() {
   const [reveal, setReveal] = useState<'after' | 'always'>('after');
   const [game, setGame] = useState<Game>(() => ({ state: newHand(5, 100, 1, rng.current), history: [], decisions: [], handNo: 1 }));
   const [analysis, setAnalysis] = useState<Analysis | null>(null);
+  /** EV の計算に失敗したか。retry を増やすと計算し直す。 */
+  const [failed, setFailed] = useState(false);
+  const [retry, setRetry] = useState(0);
   const [stats, setStats] = useState<Stats>(loadStats);
   const counted = useRef(0);
   // スマホでは説明だけで画面が埋まるので、閉じた状態で始める（タップで開ける）。
   const [guideOpen] = useState(() => window.innerWidth > 640);
   const { user } = useAuth();
   const [saveStatus, setSaveStatus] = useState<'' | 'saving' | 'saved' | 'error'>('');
+  /** いま画面に出ているハンドの保存内容。送り直すときも同じ内容（同じ client_key）を使う。 */
+  const saving = useRef<HandDto | null>(null);
   const s = game.state;
   const heroTurn = !s.done && s.toAct === HERO;
 
@@ -54,10 +59,20 @@ export function PlayView() {
   useEffect(() => {
     if (!heroTurn) return;
     setAnalysis(null);
+    setFailed(false);
     let alive = true;
-    solver.analyze(s, HERO, game.history, rolloutsFor(live(s).length - 1), (game.handNo * 31 + s.log.length) >>> 0, cpuStyle).then((a) => { if (alive) setAnalysis(a); });
+    solver.analyze(s, HERO, game.history, rolloutsFor(live(s).length - 1), (game.handNo * 31 + s.log.length) >>> 0, cpuStyle)
+      .then((a) => { if (alive) setAnalysis(a); }, () => { if (alive) setFailed(true); });
     return () => { alive = false; };
-  }, [s, heroTurn, game.history, game.handNo, cpuStyle]);
+  }, [s, heroTurn, game.history, game.handNo, cpuStyle, retry]);
+
+  const save = useCallback((dto: HandDto) => {
+    saving.current = dto;
+    setSaveStatus('saving');
+    // 返事が来る前に次のハンドへ進んでいたら、表示は変えない
+    const show = (status: 'saved' | 'error') => { if (saving.current === dto) setSaveStatus(status); };
+    saveHand(dto).then(() => show('saved'), () => show('error'));
+  }, []);
 
   // ハンド終了時に成績を記録する（1 ハンドにつき 1 回）。
   useEffect(() => {
@@ -73,13 +88,8 @@ export function PlayView() {
       best: st.best + graded.filter((g) => g.kind !== 'mistake').length,
     }));
     // ログイン中なら、ハンドと全判断を Rails に保存する（失敗してもプレイは続けられる）。
-    if (user) {
-      setSaveStatus('saving');
-      saveHand(toHandDto(s, game.decisions, stackBb, net))
-        .then(() => setSaveStatus('saved'))
-        .catch(() => setSaveStatus('error'));
-    }
-  }, [s.done, s, game.decisions, game.handNo, stackBb, user]);
+    if (user) save({ client_key: newHandKey(), ...toHandDto(s, game.decisions, stackBb, net) });
+  }, [s.done, s, game.decisions, game.handNo, stackBb, user, save]);
 
   const act = useCallback((id: string) => {
     if (!heroTurn || !analysis) return;
@@ -93,6 +103,7 @@ export function PlayView() {
   const nextHand = useCallback((depth = stackBb, n = players) => {
     setAnalysis(null);
     setSaveStatus('');
+    saving.current = null;
     setGame((g) => {
       // ボタンは時計回りに 1 つずつ回る（人数を変えたときは、あなたの右隣から）。
       const button = g.state.n === n ? (g.state.button + 1) % n : n - 1;
@@ -176,7 +187,14 @@ export function PlayView() {
 
           {heroTurn && (
             <section className="actions">
-              {!analysis && <div className="hint">EV を計算中…（{rolloutsFor(live(s).length - 1).toLocaleString()} 回シミュレーション）</div>}
+              {failed && (
+                <div className="row" role="alert" style={{ marginBottom: 8 }}>
+                  <span className="error">EV を計算できませんでした。</span>
+                  <button className="btn secondary" onClick={() => setRetry((n) => n + 1)}>もう一度計算する</button>
+                  <button className="btn secondary" onClick={() => nextHand()}>次のハンドへ</button>
+                </div>
+              )}
+              {!analysis && !failed && <div className="hint">EV を計算中…（{rolloutsFor(live(s).length - 1).toLocaleString()} 回シミュレーション）</div>}
               <div className="row">
                 {opts.map((o) => {
                   const ev = evOf(o.id);
@@ -211,7 +229,9 @@ export function PlayView() {
                 <button className="btn secondary" onClick={() => setStats({ hands: 0, netBb: 0, decisions: 0, evLoss: 0, best: 0 })}>成績をリセット</button>
                 {user && saveStatus && (
                   <span className="save-status">
-                    {saveStatus === 'saving' ? 'サーバーに保存中…' : saveStatus === 'saved' ? <>✓ 保存しました（<a href="#analysis">成績分析</a>で確認）</> : '保存に失敗しました'}
+                    {saveStatus === 'saving' ? 'サーバーに保存中…' : saveStatus === 'saved' ? <>✓ 保存しました（<a href="#analysis">成績分析</a>で確認）</> : (
+                      <>保存に失敗しました <button className="btn secondary" onClick={() => { if (saving.current) save(saving.current); }}>もう一度保存</button></>
+                    )}
                   </span>
                 )}
               </div>
@@ -240,7 +260,7 @@ export function PlayView() {
             <h3>{shownIsCurrent ? 'いまの場面の分析' : lastDecision ? '直前の判断の分析' : '分析'}</h3>
             {!shown ? (
               <p className="sub" style={{ margin: 0 }}>
-                {reveal === 'after' ? 'あなたが行動すると、その場面の EV・推定レンジ・勝率がここに表示されます。' : heroTurn ? '計算中…' : 'あなたの番になると表示されます。'}
+                {reveal === 'after' ? 'あなたが行動すると、その場面の EV・推定レンジ・勝率がここに表示されます。' : heroTurn ? (failed ? '計算できませんでした。' : '計算中…') : 'あなたの番になると表示されます。'}
               </p>
             ) : (
               <AnalysisPanel a={shown} chosenId={shownIsCurrent ? undefined : lastDecision?.chosenId} />
