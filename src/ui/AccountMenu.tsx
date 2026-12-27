@@ -4,7 +4,7 @@ import { useAuth } from './auth';
 
 /** ヘッダー右上のログイン / 登録。バックエンドがない環境では何も出さない。 */
 export function AccountMenu() {
-  const { backend, user, login, signup, logout } = useAuth();
+  const { backend, user, expired, login, signup, logout } = useAuth();
   const [open, setOpen] = useState(false);
   const [mode, setMode] = useState<'login' | 'signup'>('login');
   const [email, setEmail] = useState('');
@@ -38,6 +38,7 @@ export function AccountMenu() {
 
   return (
     <div className="account">
+      {expired && <span className="error" role="alert">ログインの期限が切れました。もう一度ログインしてください。</span>}
       <button className="btn small" onClick={() => setOpen(true)}>ログイン / 登録</button>
       {open && (
         <div className="modal-backdrop" onClick={() => setOpen(false)}>

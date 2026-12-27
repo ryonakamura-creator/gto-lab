@@ -49,7 +49,7 @@ export function AnalysisView() {
 
   return (
     <ReportView stats={stats} error={error}>
-      <ReviewQuiz items={reviews} answer={answerReview} onDone={load} coach />
+      <ReviewQuiz items={reviews} total={stats?.summary.unreviewed_mistakes} answer={answerReview} onDone={load} coach />
       {backendInfo && <p className="hint">バックエンド: Ruby on Rails {backendInfo.rails} / Ruby {backendInfo.ruby} / PostgreSQL</p>}
     </ReportView>
   );
@@ -71,6 +71,7 @@ function SampleReport({ onClose }: { onClose: () => void }) {
     }>
       <ReviewQuiz
         items={report.reviews}
+        total={report.stats.summary.unreviewed_mistakes}
         answer={async (id, choiceId) => checkAnswer(report.reviews.find((d) => d.id === id)!, choiceId)}
         onDone={(id) => setReport((r) => withoutReview(r, id))}
       />
@@ -130,8 +131,10 @@ function ReportView({ stats, error, notice, children }: { stats: Stats | null; e
 }
 
 /** 過去にミスした場面を、損失の大きい順に 1 問ずつ出し直す。 */
-function ReviewQuiz({ items, answer: check, onDone, coach = false }: {
+function ReviewQuiz({ items, total = items.length, answer: check, onDone, coach = false }: {
   items: SavedDecision[];
+  /** 未復習のミスの総数。サーバーは一度に 10 問までしか返さないので、items の数とは別に受け取る。 */
+  total?: number;
   answer: typeof answerReview;
   onDone: (id: number) => void;
   /** AI コーチを使えるか（サーバーに保存した判断だけ）。 */
@@ -139,6 +142,7 @@ function ReviewQuiz({ items, answer: check, onDone, coach = false }: {
 }) {
   const [result, setResult] = useState<{ correct: boolean; loss: number; decision: SavedDecision; choiceId: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
   const d = result?.decision ?? items[0];
 
   if (!d) {
@@ -151,14 +155,14 @@ function ReviewQuiz({ items, answer: check, onDone, coach = false }: {
   }
 
   const answer = async (choiceId: string) => {
-    setBusy(true);
-    try { setResult({ ...(await check(d.id, choiceId)), choiceId }); } finally { setBusy(false); }
+    setBusy(true); setFailed(false);
+    try { setResult({ ...(await check(d.id, choiceId)), choiceId }); } catch { setFailed(true); } finally { setBusy(false); }
   };
   const best = Math.max(...d.options.map((o) => o.ev));
 
   return (
     <section className="panel">
-      <h2>復習（残り {items.length} 問）</h2>
+      <h2>復習（残り {total} 問）</h2>
       <p className="sub">以前ミスした場面です。今度はどうしますか？ 損失の大きかった順に出題します。</p>
       <div className="review-spot">
         <div>
@@ -181,6 +185,7 @@ function ReviewQuiz({ items, answer: check, onDone, coach = false }: {
           );
         })}
       </div>
+      {failed && <p className="error" role="alert">答え合わせができませんでした。通信を確認して、もう一度選んでください。</p>}
       {result && (
         <div className={`feedback ${result.correct ? 'good' : 'bad'}`} style={{ marginTop: 12 }}>
           <b>{result.correct ? '正解！' : `まだ最善ではありません（−${result.loss.toFixed(2)}bb）`}</b>

@@ -35,7 +35,7 @@ export function PlayView() {
   const counted = useRef(0);
   // スマホでは説明だけで画面が埋まるので、閉じた状態で始める（タップで開ける）。
   const [guideOpen] = useState(() => window.innerWidth > 640);
-  const { user } = useAuth();
+  const { user, expired } = useAuth();
   const [saveStatus, setSaveStatus] = useState<'' | 'saving' | 'saved' | 'error'>('');
   /** いま画面に出ているハンドの保存内容。送り直すときも同じ内容（同じ client_key）を使う。 */
   const saving = useRef<HandDto | null>(null);
@@ -227,6 +227,7 @@ export function PlayView() {
               <div className="row" style={{ marginTop: 12 }}>
                 <button className="btn" onClick={() => nextHand()}>次のハンド</button>
                 <button className="btn secondary" onClick={() => setStats({ hands: 0, netBb: 0, decisions: 0, evLoss: 0, best: 0 })}>成績をリセット</button>
+                {!user && expired && saveStatus === 'error' && <span className="save-status">このハンドはまだ保存していません。ログインし直すと、もう一度保存できます。</span>}
                 {user && saveStatus && (
                   <span className="save-status">
                     {saveStatus === 'saving' ? 'サーバーに保存中…' : saveStatus === 'saved' ? <>✓ 保存しました（<a href="#analysis">成績分析</a>で確認）</> : (

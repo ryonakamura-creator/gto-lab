@@ -6,6 +6,8 @@ interface AuthState {
   backend: Backend;
   backendInfo: { rails: string; ruby: string } | null;
   user: api.User | null;
+  /** ログインの期限が切れて、自動でログアウトしたか。ログインし直すと false に戻る。 */
+  expired: boolean;
   login: (email: string, password: string) => Promise<void>;
   signup: (email: string, name: string, password: string) => Promise<void>;
   logout: () => void;
@@ -18,17 +20,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [backend, setBackend] = useState<Backend>('checking');
   const [backendInfo, setBackendInfo] = useState<AuthState['backendInfo']>(null);
   const [user, setUser] = useState<api.User | null>(null);
+  const [expired, setExpired] = useState(false);
 
   useEffect(() => {
+    api.setSessionExpiredHandler(() => { setUser(null); setExpired(true); });
     void (async () => {
       const h = await api.health();
       setBackend(h ? 'online' : 'offline');
       setBackendInfo(h);
       if (h && api.getToken()) {
-        try { setUser((await api.me()).user); } catch (e) {
-          // 消すのはトークンが無効なときだけ。サーバーの一時的なエラーでログアウトさせない
-          if (e instanceof api.ApiError && e.status === 401) api.setToken(null);
-        }
+        // トークンが無効なら、api 側が消して知らせてくる。サーバーの一時的なエラーではログアウトさせない
+        try { setUser((await api.me()).user); } catch { /* ログインしていない状態のまま続ける */ }
       }
     })();
   }, []);
@@ -37,15 +39,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const r = await api.login(email, password);
     api.setToken(r.token);
     setUser(r.user);
+    setExpired(false);
   }, []);
   const signup = useCallback(async (email: string, name: string, password: string) => {
     const r = await api.signup(email, name, password);
     api.setToken(r.token);
     setUser(r.user);
+    setExpired(false);
   }, []);
-  const logout = useCallback(() => { api.setToken(null); setUser(null); }, []);
+  const logout = useCallback(() => { api.setToken(null); setUser(null); setExpired(false); }, []);
 
-  const value = useMemo(() => ({ backend, backendInfo, user, login, signup, logout }), [backend, backendInfo, user, login, signup, logout]);
+  const value = useMemo(() => ({ backend, backendInfo, user, expired, login, signup, logout }), [backend, backendInfo, user, expired, login, signup, logout]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 

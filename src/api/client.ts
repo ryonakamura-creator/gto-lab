@@ -17,6 +17,10 @@ export class ApiError extends Error {
 export const getToken = () => localStorage.getItem(TOKEN_KEY);
 export const setToken = (t: string | null) => (t ? localStorage.setItem(TOKEN_KEY, t) : localStorage.removeItem(TOKEN_KEY));
 
+let onSessionExpired: () => void = () => {};
+/** ログインの期限が切れたとき（送ったトークンをサーバーが拒否したとき）に呼ぶ処理を登録する。 */
+export const setSessionExpiredHandler = (fn: () => void) => { onSessionExpired = fn; };
+
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
   const token = getToken();
   const res = await fetch(`${BASE}/api${path}`, {
@@ -29,6 +33,11 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   const data = res.status === 204 ? null : await res.json().catch(() => null);
+  // ログイン自体の 401 は「パスワード違い」なので除く。返事を待つ間にログインし直していたら、新しいトークンは消さない
+  if (res.status === 401 && token && path !== '/login' && getToken() === token) {
+    setToken(null);
+    onSessionExpired();
+  }
   if (!res.ok) throw new ApiError((data as { error?: string } | null)?.error ?? `HTTP ${res.status}`, res.status);
   return data as T;
 }
