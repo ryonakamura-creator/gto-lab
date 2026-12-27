@@ -19,10 +19,10 @@ export function checkAnswer(d: SavedDecision, choiceId: string): { correct: bool
   return { correct: choice.id === d.best_id || isClose(loss, best, choice), loss, decision: d };
 }
 
-/** 復習し終えた問題を外し、「未復習のミス」の数も減らす。 */
+/** 復習し終えた問題を外し、「今日の復習」の数も減らす。 */
 export function withoutReview(r: Report, id: number): Report {
   const reviews = r.reviews.filter((d) => d.id !== id);
   const done = r.reviews.length - reviews.length;
   const { summary } = r.stats;
-  return { reviews, stats: { ...r.stats, summary: { ...summary, unreviewed_mistakes: summary.unreviewed_mistakes - done } } };
+  return { reviews, stats: { ...r.stats, summary: { ...summary, due_reviews: summary.due_reviews - done } } };
 }

@@ -10,7 +10,7 @@ RSpec.describe "成績 API", type: :request do
 
     get "/api/stats", headers: auth_headers(user)
     s = json["summary"]
-    expect(s).to include("hands" => 1, "net_bb" => -3.3, "decisions" => 2, "unreviewed_mistakes" => 1)
+    expect(s).to include("hands" => 1, "net_bb" => -3.3, "decisions" => 2, "due_reviews" => 1, "waiting_reviews" => 0, "next_review_on" => nil)
     expect(s["avg_ev_loss"]).to be_within(0.001).of((1.3 + 0.1) / 2)
     expect(s["good_rate"]).to eq 0.5
     expect(json["spots"].first).to include("spot_type" => "preflop_vs_open", "count" => 1, "mistake_rate" => 1.0)

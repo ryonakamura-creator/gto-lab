@@ -5,6 +5,7 @@ import { parseCards } from '../engine/cards';
 import { STREET_NAMES } from '../game/holdem';
 import { useAuth } from './auth';
 import { PlayingCard } from './PlayingCard';
+import { nextReviewText, noReviewText } from './reviewPlan';
 import { SAMPLE, checkAnswer, withoutReview, type Report } from './sample';
 import { Term } from './Term';
 
@@ -49,7 +50,7 @@ export function AnalysisView() {
 
   return (
     <ReportView stats={stats} error={error}>
-      <ReviewQuiz items={reviews} total={stats?.summary.unreviewed_mistakes} answer={answerReview} onDone={load} coach />
+      <ReviewQuiz items={reviews} total={stats?.summary.due_reviews} emptyText={noReviewText(stats?.summary)} answer={answerReview} onDone={load} coach />
       {backendInfo && <p className="hint">バックエンド: Ruby on Rails {backendInfo.rails} / Ruby {backendInfo.ruby} / PostgreSQL</p>}
     </ReportView>
   );
@@ -71,7 +72,7 @@ function SampleReport({ onClose }: { onClose: () => void }) {
     }>
       <ReviewQuiz
         items={report.reviews}
-        total={report.stats.summary.unreviewed_mistakes}
+        total={report.stats.summary.due_reviews}
         answer={async (id, choiceId) => checkAnswer(report.reviews.find((d) => d.id === id)!, choiceId)}
         onDone={(id) => setReport((r) => withoutReview(r, id))}
       />
@@ -94,7 +95,7 @@ function ReportView({ stats, error, notice, children }: { stats: Stats | null; e
         <div className="stat"><div className="k">100 ハンドあたり</div><div className="v">{sum ? sign(sum.bb_per_100, 1) : '—'}<small>bb</small></div></div>
         <div className="stat"><div className="k">良い判断</div><div className="v">{sum?.decisions ? Math.round(sum.good_rate * 100) : '—'}<small>%</small></div></div>
         <div className="stat"><div className="k">平均損失 / 判断</div><div className="v">{sum?.decisions ? sum.avg_ev_loss.toFixed(2) : '—'}<small>bb</small></div></div>
-        <div className="stat"><div className="k">未復習のミス</div><div className="v">{sum?.unreviewed_mistakes ?? '—'}</div></div>
+        <div className="stat"><div className="k">今日の復習</div><div className="v">{sum?.due_reviews ?? '—'}</div></div>
       </section>
 
       <section className="panel">
@@ -130,13 +131,15 @@ function ReportView({ stats, error, notice, children }: { stats: Stats | null; e
   );
 }
 
-/** 過去にミスした場面を、損失の大きい順に 1 問ずつ出し直す。 */
-function ReviewQuiz({ items, total = items.length, answer: check, onDone, coach = false }: {
+/** 過去にミスした場面を 1 問ずつ出し直す。どの問題をいつ出すかはサーバー（Decision）が決める。 */
+function ReviewQuiz({ items, total = items.length, emptyText = noReviewText(), answer: check, onDone, coach = false }: {
   items: SavedDecision[];
-  /** 未復習のミスの総数。サーバーは一度に 10 問までしか返さないので、items の数とは別に受け取る。 */
+  /** 今日の復習の総数。サーバーは一度に 10 問までしか返さないので、items の数とは別に受け取る。 */
   total?: number;
   answer: typeof answerReview;
-  onDone: (id: number) => void;
+  /** 問題がないときの案内 */
+  emptyText?: string;
+  onDone: (id: number) => void | Promise<void>;
   /** AI コーチを使えるか（サーバーに保存した判断だけ）。 */
   coach?: boolean;
 }) {
@@ -149,7 +152,7 @@ function ReviewQuiz({ items, total = items.length, answer: check, onDone, coach 
     return (
       <section className="panel">
         <h2>復習</h2>
-        <p className="sub" style={{ margin: 0 }}>復習するミスはありません。CPU 対戦で「ミス」と判定された場面がここに出題されます。</p>
+        <p className="sub" style={{ margin: 0 }}>{emptyText}</p>
       </section>
     );
   }
@@ -158,12 +161,18 @@ function ReviewQuiz({ items, total = items.length, answer: check, onDone, coach 
     setBusy(true); setFailed(false);
     try { setResult({ ...(await check(d.id, choiceId)), choiceId }); } catch { setFailed(true); } finally { setBusy(false); }
   };
+  // 次の問題を読み込み終えてから切り替える（先に消すと、いま解いた問題が一瞬また出る）
+  const next = async () => {
+    setBusy(true);
+    try { await onDone(d.id); } finally { setBusy(false); setResult(null); }
+  };
+  const plan = result && nextReviewText(result.decision);
   const best = Math.max(...d.options.map((o) => o.ev));
 
   return (
     <section className="panel">
-      <h2>復習（残り {total} 問）</h2>
-      <p className="sub">以前ミスした場面です。今度はどうしますか？ 損失の大きかった順に出題します。</p>
+      <h2>今日の復習（残り {total} 問）</h2>
+      <p className="sub">以前ミスした場面です。今度はどうしますか？ 間違えた問題は翌日に、正解した問題も日をあけてまた出ます。</p>
       <div className="review-spot">
         <div>
           <div className="hint">{STREET_NAMES[d.street]} ・ あなたは {d.position || (d.hero_button ? 'SB（ボタン）' : 'BB')}</div>
@@ -190,9 +199,10 @@ function ReviewQuiz({ items, total = items.length, answer: check, onDone, coach 
         <div className={`feedback ${result.correct ? 'good' : 'bad'}`} style={{ marginTop: 12 }}>
           <b>{result.correct ? '正解！' : `まだ最善ではありません（−${result.loss.toFixed(2)}bb）`}</b>
           <span className="muted"> 最善: {d.best_label}（{sign(d.best_ev)}bb） ・ 前回のあなた: {d.chosen_label}（{sign(d.chosen_ev)}bb）</span>
+          {plan && <p className="review-plan">{plan}</p>}
           {coach && <CoachPanel key={d.id} decision={d} />}
           <div className="row" style={{ marginTop: 10 }}>
-            <button className="btn" onClick={() => { setResult(null); onDone(d.id); }}>次の問題</button>
+            <button className="btn" disabled={busy} onClick={() => void next()}>次の問題</button>
           </div>
         </div>
       )}

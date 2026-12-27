@@ -8,5 +8,6 @@ end
 
 RSpec.configure do |config|
   config.include ApiHelpers, type: :request
+  config.include ActiveSupport::Testing::TimeHelpers
   config.include FactoryBot::Syntax::Methods
 end
