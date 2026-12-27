@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { health } from './client';
+import { fetchStats, getToken, health, login, setSessionExpiredHandler, setToken } from './client';
 
 const ok = () => new Response(JSON.stringify({ ok: true, rails: '8', ruby: '3' }), { headers: { 'content-type': 'application/json' } });
 const badGateway = () => new Response('<html>502</html>', { status: 502, headers: { 'content-type': 'text/html' } });
@@ -48,5 +48,55 @@ describe('health', () => {
     fetchMock.mockResolvedValue(badGateway());
     expect(await health(false)).toBeNull();
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('ログインの期限切れ', () => {
+  const fetchMock = vi.fn<typeof fetch>();
+  const expired = vi.fn();
+  const reply = (status: number) => new Response(JSON.stringify({ error: 'エラー' }), { status });
+  beforeEach(() => {
+    const store = new Map<string, string>();
+    vi.stubGlobal('localStorage', {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => store.set(k, v),
+      removeItem: (k: string) => store.delete(k),
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    fetchMock.mockReset();
+    expired.mockReset();
+    setSessionExpiredHandler(expired);
+    setToken('old');
+  });
+  afterEach(() => {
+    setSessionExpiredHandler(() => {});
+    vi.unstubAllGlobals();
+  });
+
+  it('トークンが拒否されたら、消して知らせる', async () => {
+    fetchMock.mockResolvedValue(reply(401));
+    await expect(fetchStats()).rejects.toMatchObject({ status: 401 });
+    expect(getToken()).toBeNull();
+    expect(expired).toHaveBeenCalledTimes(1);
+  });
+
+  it('サーバーの一時的なエラーではログアウトさせない', async () => {
+    fetchMock.mockResolvedValue(reply(500));
+    await expect(fetchStats()).rejects.toMatchObject({ status: 500 });
+    expect(getToken()).toBe('old');
+    expect(expired).not.toHaveBeenCalled();
+  });
+
+  it('パスワード違いは、期限切れとして扱わない', async () => {
+    fetchMock.mockResolvedValue(reply(401));
+    await expect(login('a@example.com', 'wrong')).rejects.toMatchObject({ status: 401 });
+    expect(expired).not.toHaveBeenCalled();
+  });
+
+  it('返事を待つ間にログインし直していたら、新しいトークンは消さない', async () => {
+    fetchMock.mockImplementation(async () => { setToken('new'); return reply(401); });
+    await expect(fetchStats()).rejects.toMatchObject({ status: 401 });
+    expect(getToken()).toBe('new');
+    expect(expired).not.toHaveBeenCalled();
   });
 });
