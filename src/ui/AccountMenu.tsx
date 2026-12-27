@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { isRemoteApi } from '../api/client';
+import { ApiError, isRemoteApi } from '../api/client';
 import { useAuth } from './auth';
 
 /** ヘッダー右上のログイン / 登録。バックエンドがない環境では何も出さない。 */
@@ -12,6 +12,8 @@ export function AccountMenu() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [leaving, setLeaving] = useState(false);
+  const [left, setLeft] = useState(false);
 
   if (backend === 'checking' && isRemoteApi) return <div className="account muted">サーバー起動中…</div>;
   if (backend !== 'online') return null;
@@ -20,6 +22,8 @@ export function AccountMenu() {
       <div className="account">
         <span className="muted">ログイン中:</span> <b>{user.name}</b>
         <button className="btn secondary small" onClick={logout}>ログアウト</button>
+        <button className="link-btn" onClick={() => setLeaving(true)}>退会</button>
+        {leaving && <DeleteAccountModal onClose={() => setLeaving(false)} onDone={() => { setLeaving(false); setLeft(true); }} />}
       </div>
     );
   }
@@ -30,7 +34,7 @@ export function AccountMenu() {
     try {
       if (mode === 'login') await login(email, password);
       else await signup(email, name, password);
-      setOpen(false);
+      setOpen(false); setLeft(false); setPassword('');
     } catch (err) {
       setError((err as Error).message);
     } finally { setBusy(false); }
@@ -39,6 +43,7 @@ export function AccountMenu() {
   return (
     <div className="account">
       {expired && <span className="error" role="alert">ログインの期限が切れました。もう一度ログインしてください。</span>}
+      {left && <span role="status">退会しました。保存したデータを消しました。</span>}
       <button className="btn small" onClick={() => setOpen(true)}>ログイン / 登録</button>
       {open && (
         <div className="modal-backdrop" onClick={() => setOpen(false)}>
@@ -50,6 +55,12 @@ export function AccountMenu() {
             )}
             <div className="field"><label htmlFor="acc-email">メールアドレス</label><input id="acc-email" type="text" inputMode="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} required /></div>
             <div className="field"><label htmlFor="acc-pw">パスワード（8 文字以上）</label><input id="acc-pw" type="password" autoComplete={mode === 'login' ? 'current-password' : 'new-password'} value={password} onChange={(e) => setPassword(e.target.value)} required minLength={8} /></div>
+            {mode === 'signup' && (
+              <p className="hint">
+                パスワードの再設定はまだできないので、忘れないように保管してください。登録する前に
+                <a href="#privacy" onClick={() => setOpen(false)}>個人情報の扱い</a>をご確認ください。
+              </p>
+            )}
             {error && <p className="error">{error}</p>}
             <div className="row" style={{ marginTop: 6 }}>
               <button className="btn" type="submit" disabled={busy}>{busy ? '送信中…' : mode === 'login' ? 'ログイン' : '登録'}</button>
@@ -60,6 +71,35 @@ export function AccountMenu() {
           </form>
         </div>
       )}
+    </div>
+  );
+}
+
+/** 退会の確認。取り消せないので、消えるものを示してパスワードを入れてもらう。 */
+function DeleteAccountModal({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
+  const { deleteAccount } = useAuth();
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    setBusy(true); setError('');
+    try { await deleteAccount(password); onDone(); } catch (err) { setError(err instanceof ApiError ? err.message : '通信できませんでした。もう一度試してください。'); setBusy(false); }
+  };
+
+  return (
+    <div className="modal-backdrop" onClick={() => { if (!busy) onClose(); }}>
+      <form className="modal panel" role="dialog" aria-label="退会" onClick={(e) => e.stopPropagation()} onSubmit={submit}>
+        <h2>退会しますか？</h2>
+        <p className="sub">アカウントと、保存したハンド・成績・復習の記録をすべて消します。<b>元には戻せません。</b></p>
+        <div className="field"><label htmlFor="leave-pw">確認のため、パスワードを入力してください</label><input id="leave-pw" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required /></div>
+        {error && <p className="error" role="alert">{error}</p>}
+        <div className="row" style={{ marginTop: 6 }}>
+          <button className="btn bad-btn" type="submit" disabled={busy}>{busy ? '削除中…' : 'すべて消して退会する'}</button>
+          <button className="btn secondary" type="button" disabled={busy} onClick={onClose}>やめる</button>
+        </div>
+      </form>
     </div>
   );
 }

@@ -23,6 +23,7 @@ docker compose exec -e RAILS_ENV=test api bundle exec rspec   # テスト
 | POST | `/signup` | ユーザー登録。トークンを返す | 不要 |
 | POST | `/login` | ログイン。トークンを返す（3 分間に 10 回までのレート制限） | 不要 |
 | GET | `/me` | 自分のユーザー情報 | 必要 |
+| POST | `/me/deletion` | 退会。パスワードを確かめて、アカウントと全データを消す | 必要 |
 | POST | `/hands` | 1 ハンドとその中の判断をまとめて保存（1 トランザクション） | 必要 |
 | GET | `/hands` | 自分のハンド履歴 | 必要 |
 | GET | `/stats` | 場面ごとの成績（判断数・ミス率・平均損失）と推移 | 必要 |

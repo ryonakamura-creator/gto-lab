@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fetchStats, getToken, health, login, setSessionExpiredHandler, setToken } from './client';
+import { deleteAccount, fetchStats, getToken, health, login, setSessionExpiredHandler, setToken } from './client';
 
 const ok = () => new Response(JSON.stringify({ ok: true, rails: '8', ruby: '3' }), { headers: { 'content-type': 'application/json' } });
 const badGateway = () => new Response('<html>502</html>', { status: 502, headers: { 'content-type': 'text/html' } });
@@ -91,6 +91,20 @@ describe('ログインの期限切れ', () => {
     fetchMock.mockResolvedValue(reply(401));
     await expect(login('a@example.com', 'wrong')).rejects.toMatchObject({ status: 401 });
     expect(expired).not.toHaveBeenCalled();
+  });
+
+  it('退会のパスワード違い（422）では、ログインしたままにしてエラーを返す', async () => {
+    fetchMock.mockResolvedValue(reply(422));
+    await expect(deleteAccount('wrong')).rejects.toMatchObject({ status: 422, message: 'エラー' });
+    expect(getToken()).toBe('old');
+    expect(expired).not.toHaveBeenCalled();
+  });
+
+  it('退会に成功したときの、本文のない返事（204）を受け取れる', async () => {
+    fetchMock.mockResolvedValue(new Response(null, { status: 204 }));
+    await expect(deleteAccount('password123')).resolves.toBeNull();
+    expect(fetchMock.mock.calls[0][0]).toBe('/api/me/deletion');
+    expect(fetchMock.mock.calls[0][1]).toMatchObject({ method: 'POST', body: JSON.stringify({ password: 'password123' }) });
   });
 
   it('返事を待つ間にログインし直していたら、新しいトークンは消さない', async () => {

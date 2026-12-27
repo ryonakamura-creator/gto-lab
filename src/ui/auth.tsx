@@ -11,6 +11,7 @@ interface AuthState {
   login: (email: string, password: string) => Promise<void>;
   signup: (email: string, name: string, password: string) => Promise<void>;
   logout: () => void;
+  deleteAccount: (password: string) => Promise<void>;
 }
 
 const Ctx = createContext<AuthState | null>(null);
@@ -48,8 +49,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setExpired(false);
   }, []);
   const logout = useCallback(() => { api.setToken(null); setUser(null); setExpired(false); }, []);
+  const deleteAccount = useCallback(async (password: string) => { await api.deleteAccount(password); logout(); }, [logout]);
 
-  const value = useMemo(() => ({ backend, backendInfo, user, expired, login, signup, logout }), [backend, backendInfo, user, expired, login, signup, logout]);
+  const value = useMemo(() => ({ backend, backendInfo, user, expired, login, signup, logout, deleteAccount }), [backend, backendInfo, user, expired, login, signup, logout, deleteAccount]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 
