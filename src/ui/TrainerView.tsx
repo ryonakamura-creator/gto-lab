@@ -38,16 +38,19 @@ export function TrainerView() {
   const [graded, setGraded] = useState<Graded | null>(null);
   const [stats, setStats] = useState<Stats>(loadStats);
   const [pending, setPending] = useState(false);
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => { localStorage.setItem(STORAGE_KEY, JSON.stringify(stats)); }, [stats]);
   // 回答をすぐ採点できるよう、先に解いてキャッシュしておく。
-  useEffect(() => { void solver.pushFold({ stack: spot.stack, iterations: 400 }); }, [spot.stack]);
+  useEffect(() => { solver.pushFold({ stack: spot.stack, iterations: 400 }).catch(() => { /* 回答したときにもう一度計算し、だめなら画面に出す */ }); }, [spot.stack]);
 
   const answer = useCallback(async (choice: 'aggr' | 'fold') => {
     if (graded || pending) return;
-    setPending(true);
-    const sol = await solver.pushFold({ stack: spot.stack, iterations: 400 });
-    setPending(false);
+    setPending(true); setFailed(false);
+    let sol: PushFoldSolution;
+    try { sol = await solver.pushFold({ stack: spot.stack, iterations: 400 }); }
+    catch { setFailed(true); return; }
+    finally { setPending(false); }
     const sb = spot.position === 'SB';
     const freq = sb ? sol.push[spot.cls] : sol.call[spot.cls];
     const evAggr = sb ? sol.evPush[spot.cls] : sol.evCall[spot.cls];
@@ -103,6 +106,7 @@ export function TrainerView() {
           <button className="btn big fold" onClick={() => answer('fold')} disabled={!!graded || pending}>フォールド <span className="kbd">F</span></button>
           <button className="btn big" onClick={() => answer('aggr')} disabled={!!graded || pending}>{aggrLabel} <span className="kbd">J</span></button>
         </div>
+        {failed && <p className="error" role="alert">正解を計算できませんでした。もう一度選んでください。</p>}
         {graded && (
           <div className={`feedback ${verdict}`}>
             <div className="title">

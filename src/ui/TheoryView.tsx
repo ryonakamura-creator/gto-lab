@@ -23,7 +23,13 @@ export function TheoryView() {
   const [variant, setVariant] = useState<CfrVariant>('dcfr');
   const [res, setRes] = useState<KuhnResult | null>(null);
   const [busy, setBusy] = useState(false);
-  const run = async () => { setBusy(true); setRes(await solver.kuhn(3000, variant)); setBusy(false); };
+  const [failed, setFailed] = useState(false);
+  const run = async () => {
+    setBusy(true); setFailed(false);
+    try { setRes(await solver.kuhn(3000, variant)); }
+    catch { setFailed(true); }
+    finally { setBusy(false); }
+  };
   const alpha = res ? res.strategy.find(([k]) => k === 'J:')![1] : 0;
 
   return (
@@ -74,6 +80,7 @@ export function TheoryView() {
             <option value="cfr+">CFR+</option>
           </select>
           <button className="btn" onClick={run} disabled={busy}>{busy ? '計算中…' : '解く'}</button>
+          {failed && <span className="error" role="alert">計算できませんでした。もう一度押してください。</span>}
         </div>
         {res && (
           <div className="stack" style={{ marginTop: 16 }}>

@@ -38,6 +38,12 @@ describe('成績分析のサンプル', () => {
     expect(checkAnswer(d, 'c').correct).toBe(false);
   });
 
+  it('答え合わせ: シミュレーションの誤差の範囲なら、対戦の採点と同じく正解にする', () => {
+    const d = { ...reviews[0], best_id: 'a', best_ev: 1.6, options: [{ id: 'a', label: 'a', ev: 1.6, stdErr: 0.4 }, { id: 'b', label: 'b', ev: 1, stdErr: 0.4 }, { id: 'c', label: 'c', ev: 0, stdErr: 0 }] };
+    expect(checkAnswer(d, 'b').correct).toBe(true);
+    expect(checkAnswer(d, 'c').correct).toBe(false);
+  });
+
   it('解き終えた問題を外すと、残りの数も減る（元のデータは変わらない）', () => {
     const next = withoutReview(SAMPLE, reviews[0].id);
     expect(next.reviews).toHaveLength(reviews.length - 1);

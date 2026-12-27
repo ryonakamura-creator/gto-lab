@@ -32,6 +32,57 @@ RSpec.describe "ハンド API", type: :request do
     expect(HandRecord.count).to eq 0
   end
 
+  it "同じハンドをもう一度送っても、1 件しか保存しない" do
+    payload[:hand][:client_key] = "hand-1"
+    2.times { post "/api/hands", params: payload, headers: auth_headers(user), as: :json }
+    expect(response).to have_http_status(:ok)
+    expect(json["id"]).to eq user.hand_records.sole.id
+    expect(user.decisions.count).to eq 2
+  end
+
+  it "同時に 2 回届いても、1 件しか保存しない" do
+    payload[:hand][:client_key] = "hand-1"
+    post "/api/hands", params: payload, headers: auth_headers(user), as: :json
+    # 2 回目は、1 回目の保存が終わる前に「まだない」と判断した状態から始める
+    first_look = true
+    allow_any_instance_of(Api::HandsController).to receive(:find_saved).and_wrap_original do |original|
+      next original.call unless first_look
+
+      first_look = false
+      nil
+    end
+    post "/api/hands", params: payload, headers: auth_headers(user), as: :json
+    expect(response).to have_http_status(:ok)
+    expect(json["id"]).to eq user.hand_records.sole.id
+  end
+
+  it "別のユーザーなら、同じ client_key でも保存できる" do
+    payload[:hand][:client_key] = "hand-1"
+    [user, create(:user)].each do |u|
+      post "/api/hands", params: payload, headers: auth_headers(u), as: :json
+      expect(response).to have_http_status(:created)
+    end
+  end
+
+  %i[hole_cards hero_button pot_bb].each do |field|
+    it "判断の #{field} が欠けていたら 422 を返し、保存しない" do
+      payload[:hand][:decisions][0].delete(field)
+      post "/api/hands", params: payload, headers: auth_headers(user), as: :json
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(HandRecord.count).to eq 0
+    end
+  end
+
+  it "カードや金額の形がおかしい判断は 422 を返す" do
+    [{ hole_cards: "XxYy" }, { board: nil }, { to_call_bb: nil }, { pot_bb: 10_000_000 }].each do |bad|
+      broken = hand_payload
+      broken[:hand][:decisions][0].merge!(bad)
+      post "/api/hands", params: broken, headers: auth_headers(user), as: :json
+      expect(response).to have_http_status(:unprocessable_content), "#{bad} が通った"
+    end
+    expect(HandRecord.count).to eq 0
+  end
+
   it "ログインしていないと保存できない" do
     post "/api/hands", params: payload, as: :json
     expect(response).to have_http_status(:unauthorized)

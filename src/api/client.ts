@@ -83,6 +83,8 @@ export interface DecisionDto {
   chosen_id: string; chosen_label: string; equity: number; pot_odds: number; options: OptionEvDto[];
 }
 export interface HandDto {
+  /** ハンドごとの番号。同じ番号を送り直しても、サーバーは 1 回しか保存しない。 */
+  client_key?: string;
   stack_bb: number; net_bb: number; hero_button: boolean; players: number; hero_position: string; hero_cards: string; cpu_cards: string | null; board: string;
   result: 'win' | 'lose' | 'split'; showdown: boolean; log: unknown[]; decisions: DecisionDto[];
 }

@@ -32,6 +32,11 @@ class Decision < ApplicationRecord
   validates :chosen_id, :best_id, :chosen_label, :best_label, presence: true
   validates :spot_type, inclusion: { in: SPOT_LABELS.keys }
   validates :grade, inclusion: { in: GRADES }
+  validates :hole_cards, format: { with: /\A([2-9TJQKA][cdhs]){2}\z/ }
+  # format は nil を空文字とみなして通すので、nil は別に弾く
+  validates :board, format: { with: /\A([2-9TJQKA][cdhs]){0,5}\z/ }, exclusion: { in: [nil] }
+  validates :hero_button, inclusion: { in: [true, false] }
+  validates :pot_bb, :to_call_bb, numericality: { greater_than_or_equal_to: 0, less_than: HandRecord::MAX_BB }
   validate :options_include_choices
 
   before_validation :derive_fields
@@ -69,6 +74,19 @@ class Decision < ApplicationRecord
     }
   end
 
+  # 選択肢の評価。対戦の採点と復習の答え合わせで同じ基準を使う。
+  # 最善との差が 0.3bb 以内か、シミュレーションの誤差の範囲なら「ほぼ最善」にする。
+  def grade_for(choice)
+    best = option(best_id)
+    return "best" if choice["id"] == best["id"]
+
+    noise = 1.5 * Math.hypot(best["stdErr"].to_f, choice["stdErr"].to_f)
+    loss_of(choice) <= [CLOSE_THRESHOLD_BB, noise].max ? "close" : "mistake"
+  end
+
+  # 最善の手と比べた損失（bb）。0.3 のはずが 0.30000000000000004 になる小数の誤差は、丸めて取り除く。
+  def loss_of(choice) = [option(best_id)["ev"].to_f - choice["ev"].to_f, 0].max.round(3)
+
   private
 
   def option(id) = Array(options).find { |o| o["id"] == id }
@@ -85,18 +103,11 @@ class Decision < ApplicationRecord
     self.best_ev = best["ev"].to_f
     self.chosen_ev = chosen["ev"].to_f
     self.chosen_label ||= chosen["label"]
-    self.ev_loss = [best_ev - chosen_ev, 0].max
+    self.ev_loss = loss_of(chosen)
     if street && !hero_button.nil?
       self.spot_type = self.class.classify(street:, hero_button:, to_call_bb:, pot_bb:, raises_before:, players_in_hand:)
     end
-    self.grade = grade_for(best, chosen)
-  end
-
-  def grade_for(best, chosen)
-    return "best" if best["id"] == chosen["id"]
-
-    noise = 1.5 * Math.hypot(best["stdErr"].to_f, chosen["stdErr"].to_f)
-    ev_loss <= [CLOSE_THRESHOLD_BB, noise].max ? "close" : "mistake"
+    self.grade = grade_for(chosen)
   end
 
   def options_include_choices

@@ -12,13 +12,16 @@ type DistributiveOmit<T, K extends keyof never> = T extends unknown ? Omit<T, K>
 
 /** 1 つの Web Worker を Promise で呼び出す RPC。 */
 class SolverClient {
-  private worker = new Worker(new URL('./solver.worker.ts', import.meta.url), { type: 'module' });
+  private worker: Worker | null = null;
   private nextId = 1;
   private pending = new Map<number, Pending>();
   private cache = new Map<string, Promise<PushFoldSolution>>();
 
-  constructor() {
-    this.worker.onmessage = (e: MessageEvent<WorkerResponse>) => {
+  constructor() { this.worker = this.start(); }
+
+  private start(): Worker {
+    const worker = new Worker(new URL('./solver.worker.ts', import.meta.url), { type: 'module' });
+    worker.onmessage = (e: MessageEvent<WorkerResponse>) => {
       const m = e.data;
       const p = this.pending.get(m.id);
       if (!p) return;
@@ -27,12 +30,22 @@ class SolverClient {
       if (m.type === 'error') p.reject(new Error(m.message));
       else p.resolve(m.result as never);
     };
+    // ワーカーの読み込みに失敗すると、返事は永遠に来ない。待っている依頼をすべて失敗にし、次の依頼で作り直す。
+    worker.onerror = () => {
+      worker.terminate();
+      this.worker = null;
+      const waiting = [...this.pending.values()];
+      this.pending.clear();
+      for (const p of waiting) p.reject(new Error('計算プログラムを読み込めませんでした'));
+    };
+    return worker;
   }
 
   private call<T>(req: DistributiveOmit<WorkerRequest, 'id'>, onProgress?: Pending['onProgress']): Promise<T> {
     const id = this.nextId++;
     return new Promise<T>((resolve, reject) => {
       this.pending.set(id, { resolve: resolve as Pending['resolve'], reject, onProgress });
+      this.worker ??= this.start();
       this.worker.postMessage({ ...req, id });
     });
   }

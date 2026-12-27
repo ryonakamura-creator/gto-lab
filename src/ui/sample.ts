@@ -1,5 +1,6 @@
 import type { SavedDecision, Stats } from '../api/client';
 import data from '../data/sample-analysis.json';
+import { isClose } from './play/model';
 
 /**
  * 成績分析の「サンプル」。ログインやサーバーがなくても、画面の内容を見られるようにする。
@@ -9,15 +10,13 @@ export interface Report { stats: Stats; reviews: SavedDecision[] }
 
 export const SAMPLE = data as unknown as Report;
 
-/** これ以下の差なら「ほぼ最善」とみなす（サーバー側の Decision::CLOSE_THRESHOLD_BB と同じ値）。 */
-const CLOSE_THRESHOLD_BB = 0.3;
-
 /** 復習の答え合わせ。サンプルはサーバーに送らず、Rails の ReviewsController#update と同じ判定をブラウザでする。 */
 export function checkAnswer(d: SavedDecision, choiceId: string): { correct: boolean; loss: number; decision: SavedDecision } {
   const choice = d.options.find((o) => o.id === choiceId);
   if (!choice) throw new Error('選択肢がありません');
+  const best = d.options.find((o) => o.id === d.best_id)!;
   const loss = Math.max(0, d.best_ev - choice.ev);
-  return { correct: choice.id === d.best_id || loss <= CLOSE_THRESHOLD_BB, loss, decision: d };
+  return { correct: choice.id === d.best_id || isClose(loss, best, choice), loss, decision: d };
 }
 
 /** 復習し終えた問題を外し、「未復習のミス」の数も減らす。 */

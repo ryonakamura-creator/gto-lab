@@ -39,16 +39,28 @@ export const loadStats = (): Stats => {
   catch { return { hands: 0, netBb: 0, decisions: 0, evLoss: 0, best: 0 }; }
 };
 
+/**
+ * 最善との差が 0.3bb 以内か、シミュレーションの誤差の範囲なら「ほぼ最善」とみなす。
+ * 対戦の採点と復習の答え合わせで使い、サーバー側の Decision#grade_for と同じ基準にする。
+ */
+export function isClose(loss: number, best: { stdErr: number }, chosen: { stdErr: number }): boolean {
+  const noise = 1.5 * Math.hypot(best.stdErr, chosen.stdErr);
+  // 1 - 0.7 = 0.30000000000000004 のような小数の誤差は、丸めて取り除く
+  return Math.round(loss * 1000) / 1000 <= Math.max(0.3, noise);
+}
+
 /** 選んだアクションの評価: 最善との差と、シミュレーション誤差を比べる。 */
 export function grade(d: Decision): { loss: number; kind: 'best' | 'close' | 'mistake'; best: Analysis['options'][number]; chosen: Analysis['options'][number] } {
   const opts = d.analysis.options;
   const best = opts.find((o) => o.id === d.analysis.bestId)!;
   const chosen = opts.find((o) => o.id === d.chosenId)!;
   const loss = Math.max(0, best.ev - chosen.ev);
-  const noise = 1.5 * Math.hypot(best.stdErr, chosen.stdErr);
-  const kind = chosen.id === best.id ? 'best' : loss <= Math.max(0.3, noise) ? 'close' : 'mistake';
+  const kind = chosen.id === best.id ? 'best' : isClose(loss, best, chosen) ? 'close' : 'mistake';
   return { loss, kind, best, chosen };
 }
+
+/** ハンドごとの番号を作る。randomUUID は https と localhost でしか使えないので、なければ乱数で代用する。 */
+export const newHandKey = (): string => crypto.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
 /** Rails に送る形に変換する（カードは "AhKd" 形式の文字列）。 */
 export function toHandDto(s: HandState, decisions: Decision[], stackBb: number, net: number): HandDto {
