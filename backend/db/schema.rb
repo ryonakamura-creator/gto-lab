@@ -10,9 +10,14 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.0].define(version: 2026_12_28_000001) do
+ActiveRecord::Schema[8.0].define(version: 2026_12_28_000002) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
+
+  create_table "coach_usages", force: :cascade do |t|
+    t.datetime "used_at", null: false
+    t.index ["used_at"], name: "index_coach_usages_on_used_at"
+  end
 
   create_table "decisions", force: :cascade do |t|
     t.bigint "hand_record_id", null: false

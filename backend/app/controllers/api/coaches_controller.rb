@@ -3,7 +3,7 @@ module Api
   # 解説は判断ごとに保存し、2 回目以降は保存したものを返す（同じ場面で何度も API を呼ばない）。
   class CoachesController < ApplicationController
     # 全ユーザーの合計で、24 時間に新しく作る解説の数。アカウントを増やされても料金が青天井にならないようにする。
-    # サーバーは再起動でキャッシュが消えることがあるので、DB に保存した解説の数で数える。
+    # サーバーは再起動でキャッシュが消えることがあるので、DB に保存した解説の数で数える（CoachUsage）。
     DAILY_LIMIT = 50
 
     before_action :authenticate!
@@ -23,7 +23,7 @@ module Api
                       status: :service_unavailable
       end
 
-      if Decision.where(coached_at: 24.hours.ago..).count >= DAILY_LIMIT
+      if CoachUsage.recent_count >= DAILY_LIMIT
         return render json: { error: "AI コーチの今日の利用上限に達しました。明日また試してください" }, status: :too_many_requests
       end
 

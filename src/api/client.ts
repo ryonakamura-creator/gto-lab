@@ -83,6 +83,8 @@ export async function health(remote = isRemoteApi): Promise<Health | null> {
 export const signup = (email: string, name: string, password: string) =>
   request<{ token: string; user: User }>('POST', '/signup', { user: { email, name, password } });
 export const login = (email: string, password: string) => request<{ token: string; user: User }>('POST', '/login', { email, password });
+/** 退会。アカウントと保存したデータをすべて消す。 */
+export const deleteAccount = (password: string) => request<null>('POST', '/me/deletion', { password });
 export const me = () => request<{ user: User }>('GET', '/me');
 
 export interface OptionEvDto { id: string; label: string; ev: number; stdErr: number }

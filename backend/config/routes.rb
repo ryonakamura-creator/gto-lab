@@ -4,6 +4,7 @@ Rails.application.routes.draw do
     post "signup", to: "users#create"
     post "login", to: "sessions#create"
     get "me", to: "users#me"
+    post "me/deletion", to: "users#destroy" # 退会。パスワードを本文で送るので DELETE にしない
     resources :hands, only: %i[index create]
     get "stats", to: "stats#show"
     resources :reviews, only: %i[index update]

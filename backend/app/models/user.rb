@@ -14,5 +14,15 @@ class User < ApplicationRecord
   validates :name, presence: true, length: { maximum: 30 }
   validates :password, length: { minimum: 8 }, allow_nil: true
 
+  # アカウントと、保存したハンド・判断をまとめて消す。1 件ずつ読み込まず SQL で消すので、ハンドが多くても速い。
+  def delete_account!
+    with_lock do
+      CoachUsage.keep_from(decisions)
+      decisions.delete_all
+      hand_records.delete_all
+      destroy!
+    end
+  end
+
   def as_json(*) = { id:, email:, name: }
 end
