@@ -10,7 +10,7 @@ RSpec.describe "復習 API", type: :request do
     json.first["id"]
   end
 
-  it "ミスした場面を復習し、正解すると復習済みになる" do
+  it "ミスした場面を復習し、正解するとその日の出題から外れる" do
     get "/api/reviews", headers: auth_headers(user)
     expect(json.size).to eq 1
 
@@ -55,6 +55,74 @@ RSpec.describe "復習 API", type: :request do
     expect(json.size).to eq 2
     get "/api/reviews", params: { limit: 0 }, headers: auth_headers(user)
     expect(json.size).to eq 1
+  end
+
+  describe "日をあけた再出題" do
+    # 日本時間の 12/28 21:00
+    let(:start) { Time.utc(2026, 12, 28, 12) }
+    let!(:id) { user.decisions.find_by!(grade: "mistake").id }
+
+    def due_ids
+      get "/api/reviews", headers: auth_headers(user)
+      json.pluck("id")
+    end
+
+    def answer(choice_id)
+      patch "/api/reviews/#{id}", params: { choice_id: }, headers: auth_headers(user), as: :json
+      json["decision"]
+    end
+
+    it "不正解なら翌日にまた出題する" do
+      travel_to(start) do
+        expect(answer("fold")).to include("next_review_on" => "2026-12-29", "correct_answers_left" => 3)
+        expect(due_ids).to be_empty
+      end
+      # 日付は日本時間で変わる（UTC の 15:00 が日本の 0:00）
+      travel_to(Time.utc(2026, 12, 28, 14, 59)) { expect(due_ids).to be_empty }
+      travel_to(Time.utc(2026, 12, 28, 15, 0)) { expect(due_ids).to eq [id] }
+    end
+
+    it "続けて正解すると 3 日後、7 日後と間隔が空き、3 回目で卒業する" do
+      travel_to(start) { expect(answer("raise3x")).to include("next_review_on" => "2026-12-31", "correct_answers_left" => 2) }
+      travel_to(start + 2.days) { expect(due_ids).to be_empty }
+      travel_to(start + 3.days) do
+        expect(due_ids).to eq [id]
+        expect(answer("raise3x")).to include("next_review_on" => "2027-01-07", "correct_answers_left" => 1)
+      end
+      travel_to(start + 10.days) do
+        expect(due_ids).to eq [id]
+        expect(answer("raise3x")).to include("next_review_on" => nil, "correct_answers_left" => 0)
+      end
+      travel_to(start + 25.days) { expect(due_ids).to be_empty }
+    end
+
+    it "途中で間違えると、連続正解は最初からになる" do
+      travel_to(start) { answer("raise3x") }
+      travel_to(start + 3.days) { expect(answer("fold")).to include("next_review_on" => "2027-01-01", "correct_answers_left" => 3) }
+    end
+
+    it "同じ日に 2 回送っても、正解は 1 回と数える" do
+      travel_to(start) do
+        answer("raise3x")
+        expect(answer("raise3x")).to include("next_review_on" => "2026-12-31", "correct_answers_left" => 2)
+        expect(json["correct"]).to be true
+      end
+    end
+
+    it "出題日が来た問題を、損失の大きい新しいミスより先に出す" do
+      travel_to(start) { answer("fold") }
+      bigger = create(:decision, hand_record: create(:hand_record, user:), chosen_id: "allin")
+      expect(bigger.ev_loss).to be > Decision.find(id).ev_loss
+      travel_to(start + 1.day) { expect(due_ids).to eq [id, bigger.id] }
+    end
+
+    it "成績には、今日の問題数と、次に出題する日を返す" do
+      travel_to(start) do
+        answer("fold")
+        get "/api/stats", headers: auth_headers(user)
+        expect(json["summary"]).to include("due_reviews" => 0, "waiting_reviews" => 1, "next_review_on" => "2026-12-29")
+      end
+    end
   end
 
   it "他人の判断は復習できない" do

@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.0].define(version: 2026_12_27_000001) do
+ActiveRecord::Schema[8.0].define(version: 2026_12_28_000001) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -44,8 +44,10 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_27_000001) do
     t.integer "raises_before"
     t.jsonb "coach"
     t.datetime "coached_at"
+    t.integer "review_streak", default: 0, null: false
+    t.date "next_review_on"
     t.index ["hand_record_id"], name: "index_decisions_on_hand_record_id"
-    t.index ["user_id", "ev_loss"], name: "index_decisions_on_unreviewed_mistakes", where: "(((grade)::text = 'mistake'::text) AND (reviewed_at IS NULL))"
+    t.index ["user_id", "next_review_on"], name: "index_decisions_on_review_schedule", where: "((grade)::text = 'mistake'::text)"
     t.index ["user_id", "spot_type"], name: "index_decisions_on_user_id_and_spot_type"
     t.index ["user_id"], name: "index_decisions_on_user_id"
   end

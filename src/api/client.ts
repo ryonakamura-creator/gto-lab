@@ -103,9 +103,18 @@ export interface SavedDecision extends DecisionDto {
   id: number; street_name: string; best_id: string; best_label: string; chosen_ev: number; best_ev: number; ev_loss: number;
   spot_type: string; spot_label: string; grade: 'best' | 'close' | 'mistake';
   coach?: CoachResult | null;
+  /** 次に復習で出題する日（YYYY-MM-DD）。卒業したら null。サンプルにはない。 */
+  next_review_on?: string | null;
+  /** あと何回続けて正解すると卒業か */
+  correct_answers_left?: number;
 }
 export interface Stats {
-  summary: { hands: number; net_bb: number; bb_per_100: number; decisions: number; avg_ev_loss: number; good_rate: number; unreviewed_mistakes: number };
+  summary: { hands: number; net_bb: number; bb_per_100: number; decisions: number; avg_ev_loss: number; good_rate: number;
+    /** 今日出題する復習の数 */
+    due_reviews: number;
+    /** 復習したが、次の出題日がまだ来ていない数と、一番早い出題日 */
+    waiting_reviews?: number; next_review_on?: string | null;
+  };
   spots: { spot_type: string; label: string; count: number; avg_ev_loss: number; total_ev_loss: number; mistake_rate: number }[];
   daily: { date: string; hands: number; net_bb: number }[];
 }

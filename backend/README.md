@@ -26,8 +26,8 @@ docker compose exec -e RAILS_ENV=test api bundle exec rspec   # テスト
 | POST | `/hands` | 1 ハンドとその中の判断をまとめて保存（1 トランザクション） | 必要 |
 | GET | `/hands` | 自分のハンド履歴 | 必要 |
 | GET | `/stats` | 場面ごとの成績（判断数・ミス率・平均損失）と推移 | 必要 |
-| GET | `/reviews` | 復習していないミスの一覧（復習クイズ用） | 必要 |
-| PATCH | `/reviews/:id` | 復習済みにする | 必要 |
+| GET | `/reviews` | 今日復習するミスの一覧（未復習のものと、次の出題日が来たもの） | 必要 |
+| PATCH | `/reviews/:id` | 答え合わせをして、次の出題日を決める | 必要 |
 
 ## 構成
 

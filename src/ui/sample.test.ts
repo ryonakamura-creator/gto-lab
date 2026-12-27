@@ -9,7 +9,7 @@ describe('成績分析のサンプル', () => {
     const loss = stats.spots.reduce((a, s) => a + s.total_ev_loss, 0);
     expect(count).toBe(stats.summary.decisions);
     expect(loss / count).toBeCloseTo(stats.summary.avg_ev_loss, 2);
-    expect(stats.summary.unreviewed_mistakes).toBeGreaterThanOrEqual(reviews.length);
+    expect(stats.summary.due_reviews).toBeGreaterThanOrEqual(reviews.length);
   });
 
   it('復習問題は、EV が最大の手を最善として、損失の大きい順に並んでいる', () => {
@@ -47,7 +47,7 @@ describe('成績分析のサンプル', () => {
   it('解き終えた問題を外すと、残りの数も減る（元のデータは変わらない）', () => {
     const next = withoutReview(SAMPLE, reviews[0].id);
     expect(next.reviews).toHaveLength(reviews.length - 1);
-    expect(next.stats.summary.unreviewed_mistakes).toBe(stats.summary.unreviewed_mistakes - 1);
+    expect(next.stats.summary.due_reviews).toBe(stats.summary.due_reviews - 1);
     expect(SAMPLE.reviews).toHaveLength(reviews.length);
   });
 });

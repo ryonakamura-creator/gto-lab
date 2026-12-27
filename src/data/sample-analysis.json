@@ -7,7 +7,7 @@
    "decisions": 332,
    "avg_ev_loss": 1.019,
    "good_rate": 0.843,
-   "unreviewed_mistakes": 52
+   "due_reviews": 52
   },
   "spots": [
    {

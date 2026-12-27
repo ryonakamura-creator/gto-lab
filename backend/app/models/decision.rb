@@ -28,6 +28,13 @@ class Decision < ApplicationRecord
   # これ未満の EV 差は、シミュレーション誤差を考えて「ほぼ最善」とみなす
   CLOSE_THRESHOLD_BB = 0.3
 
+  # 復習の間隔（日）。不正解なら翌日。続けて正解するたびに 3 日後、7 日後と空け、3 回目の正解で卒業。
+  REVIEW_RETRY_DAYS = 1
+  REVIEW_INTERVALS = [3, 7].freeze
+  REVIEWS_TO_GRADUATE = REVIEW_INTERVALS.size + 1
+  # 「翌日」は利用者の日付で数える（サーバーの時計は UTC）
+  REVIEW_TIME_ZONE = "Asia/Tokyo"
+
   validates :street, inclusion: { in: 0..3 }
   validates :chosen_id, :best_id, :chosen_label, :best_label, presence: true
   validates :spot_type, inclusion: { in: SPOT_LABELS.keys }
@@ -41,7 +48,15 @@ class Decision < ApplicationRecord
 
   before_validation :derive_fields
 
-  scope :unreviewed_mistakes, -> { where(grade: "mistake", reviewed_at: nil).order(ev_loss: :desc) }
+  scope :mistakes, -> { where(grade: "mistake") }
+  # 今日出す復習問題: まだ復習していないミスと、次の出題日が来たミス
+  scope :due_for_review, -> { mistakes.where(reviewed_at: nil).or(mistakes.where(next_review_on: ..review_today)) }
+  # 出題日が来た問題を先に、残りは損失の大きい順に出す
+  scope :in_review_order, -> { order(Arel.sql("next_review_on ASC NULLS LAST"), ev_loss: :desc, id: :asc) }
+  # 復習したが、次の出題日がまだ来ていないミス
+  scope :waiting_for_review, -> { mistakes.where(next_review_on: (review_today + 1)..) }
+
+  def self.review_today = Time.current.in_time_zone(REVIEW_TIME_ZONE).to_date
 
   # 場面の種類を決める。raises_before（そのストリートで判断前にあったレイズ回数）があればそれを使い、
   # ない古いデータ（2 人対戦のみの頃）はポットの大きさから推定する。
@@ -70,8 +85,26 @@ class Decision < ApplicationRecord
       chosen_id:, chosen_label:, best_id:, best_label:,
       chosen_ev: chosen_ev.to_f, best_ev: best_ev.to_f, ev_loss: ev_loss.to_f,
       equity:, pot_odds:, options:, spot_type:, spot_label:, grade:,
-      reviewed_at:, review_correct:, coach:
+      reviewed_at:, review_correct:, coach:,
+      next_review_on:, correct_answers_left: [REVIEWS_TO_GRADUATE - review_streak, 0].max
     }
+  end
+
+  def due_for_review?
+    grade == "mistake" && (reviewed_at.nil? || (next_review_on.present? && next_review_on <= self.class.review_today))
+  end
+
+  # 復習の結果を記録し、次の出題日を決める。
+  # 出題日でなければ何もしない（二度押しや、応答が届かずに送り直したときに、正解を 2 回と数えない）。
+  def record_review!(correct:)
+    with_lock do
+      next unless due_for_review?
+
+      streak = correct ? review_streak + 1 : 0
+      days = correct ? REVIEW_INTERVALS[streak - 1] : REVIEW_RETRY_DAYS
+      update!(reviewed_at: Time.current, review_correct: correct, review_streak: streak,
+              next_review_on: days && (self.class.review_today + days))
+    end
   end
 
   # 選択肢の評価。対戦の採点と復習の答え合わせで同じ基準を使う。

@@ -22,7 +22,9 @@ class StatsQuery
       decisions: totals[0].to_i,
       avg_ev_loss: totals[1].to_f.round(3),
       good_rate: totals[2].to_f.round(3),
-      unreviewed_mistakes: decisions.unreviewed_mistakes.count
+      due_reviews: decisions.due_for_review.count,
+      waiting_reviews: decisions.waiting_for_review.count,
+      next_review_on: decisions.waiting_for_review.minimum(:next_review_on)
     }
   end
 

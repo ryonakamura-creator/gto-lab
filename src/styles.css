@@ -227,6 +227,7 @@ input[type='text']:focus, input[type='number']:focus, select:focus { outline: 2p
 .loss-bar { height: 8px; background: var(--surface-3); border-radius: 4px; overflow: hidden; min-width: 80px; }
 .loss-bar i { display: block; height: 100%; background: var(--critical); border-radius: 0 4px 4px 0; }
 .play-stats.wide { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
+.review-plan { margin: 6px 0 0; }
 .review-spot { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; align-items: flex-end; }
 .btn.good-btn { background: var(--good); }
 .btn.bad-btn { background: var(--critical); }
