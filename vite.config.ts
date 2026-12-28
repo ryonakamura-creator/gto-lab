@@ -1,5 +1,6 @@
 import { defineConfig, loadEnv, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
+import { GUIDES, renderGuide, renderSitemap } from './src/guides';
 
 /**
  * 本番ビルドにだけ Content-Security-Policy を入れる（開発サーバーは HMR のためにインラインスクリプトを使うので除外）。
@@ -27,11 +28,33 @@ function contentSecurityPolicy(apiUrl: string): Plugin {
   };
 }
 
+/** 解説ページ（guide/<slug>/index.html）に共通の <head>・ヘッダー・フッターを入れ、サイトマップも作る。 */
+function guidePages(): Plugin {
+  return {
+    name: 'guide-pages',
+    transformIndexHtml: {
+      order: 'pre',
+      handler: (html, ctx) => {
+        const slug = /^\/guide\/([^/]+)\//.exec(ctx.path)?.[1];
+        return slug ? renderGuide(html, slug) : html;
+      },
+    },
+    generateBundle() {
+      this.emitFile({ type: 'asset', fileName: 'sitemap.xml', source: renderSitemap() });
+    },
+  };
+}
+
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), 'VITE_');
   return {
     base: './',
-    plugins: [react(), contentSecurityPolicy(env.VITE_API_URL ?? '')],
+    plugins: [react(), guidePages(), contentSecurityPolicy(env.VITE_API_URL ?? '')],
+    build: {
+      rollupOptions: {
+        input: { app: 'index.html', ...Object.fromEntries(GUIDES.map((g) => [g.slug, `guide/${g.slug}/index.html`])) },
+      },
+    },
     worker: { format: 'es' },
     // 開発時は /api を Rails（docker compose の api サービス）に転送する
     server: { proxy: { '/api': process.env.API_PROXY ?? 'http://localhost:3000' } },

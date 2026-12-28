@@ -1,4 +1,4 @@
-# ♠ GTO Lab — Poker Nash Solver
+# ♠ GTO Lab — ポーカー練習アプリ
 
 [![CI](https://github.com/ryonakamura-creator/gto-lab/actions/workflows/ci.yml/badge.svg)](https://github.com/ryonakamura-creator/gto-lab/actions/workflows/ci.yml)
 
@@ -95,7 +95,7 @@ flowchart LR
 
 ## 正しさの検証（テスト）
 
-フロントエンドは `npm test` で 95 個、バックエンドは RSpec で 80 個のテストが走り、GitHub Actions で毎回実行しています（ゲームエンジン・CPU・EV 計算、用語集のリンク切れ検出を含む）。数値の「それっぽさ」ではなく、**理論値・既知の厳密値との一致**を確認しています。
+フロントエンドは `npm test` で 110 個、バックエンドは RSpec で 80 個のテストが走り、GitHub Actions で毎回実行しています（ゲームエンジン・CPU・EV 計算、用語集のリンク切れ検出を含む）。数値の「それっぽさ」ではなく、**理論値・既知の厳密値との一致**を確認しています。
 
 | 対象 | 検証内容 |
 |---|---|
@@ -133,7 +133,10 @@ src/
 │   └── pushfold.ts    行列形式の Push/Fold ソルバー
 ├── workers/         # Web Worker と型付き RPC
 ├── api/             # Rails API のクライアント
-└── ui/              # React コンポーネント
+├── ui/              # React コンポーネント
+└── guides.ts        # 解説ページの一覧（題名・説明文・共通部品）
+
+guide/               # 検索から来た人向けの解説ページ（静的 HTML。1 フォルダ 1 ページ）
 
 backend/             # Ruby on Rails 8（API モード）
 ├── app/models/        User / HandRecord / Decision

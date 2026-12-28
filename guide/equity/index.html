@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="ja">
+  <head>
+    <!--guide:head-->
+  </head>
+  <body>
+    <div class="guide-page">
+    <!--guide:header-->
+    <main>
+      <h1>ポーカーのエクイティ（勝率）とは？よくある対決の勝率一覧</h1>
+      <p class="answer"><b>エクイティは、ポットのうち、平均して自分が取れる割合です。</b>勝つ確率に、引き分けたときの取り分を足したもので、ふだんは「勝率」とほぼ同じ意味で使われます。</p>
+
+      <h2>かんたんな例</h2>
+      <p>ポットが 100bb で、自分のエクイティが 60% なら、最後まで賭けがないとき平均 60bb が自分の取り分です。1 回の勝負では全部取るかゼロかですが、何度もくり返すとこの割合に近づきます。</p>
+
+      <h2>よくある対決の勝率</h2>
+      <p>カードを配られてすぐ、2 人がオールインしたときの数字です。</p>
+      <table data-check="equity">
+        <thead><tr><th scope="col">対決</th><th scope="col">左の勝率</th><th scope="col">右の勝率</th></tr></thead>
+        <tbody>
+          <tr data-hands="AsAh KsKh"><th scope="row">AA 対 KK</th><td>82.6%</td><td>17.4%</td></tr>
+          <tr data-hands="AsKs AdQc"><th scope="row">AK（同じマーク）対 AQ</th><td>75.6%</td><td>24.4%</td></tr>
+          <tr data-hands="QsQc AhKh"><th scope="row">QQ 対 AK（同じマーク）</th><td>53.8%</td><td>46.2%</td></tr>
+          <tr data-hands="7d7c AsKs"><th scope="row">77 対 AK（同じマーク）</th><td>52.1%</td><td>47.9%</td></tr>
+        </tbody>
+      </table>
+      <p>マークの組み合わせで、数字は少し変わります。覚えておきたいのは次の 3 つです。</p>
+      <ul>
+        <li>大きいペア対 小さいペアは、およそ <b>8 対 2</b></li>
+        <li>同じ A を持っていて、もう 1 枚が強いほうは、およそ <b>7 対 3 以上</b>で有利</li>
+        <li>ペア対 それより強い 2 枚は、<b>ほぼ五分</b></li>
+      </ul>
+
+      <h2>エクイティの使い方</h2>
+      <ol>
+        <li>相手が持っていそうな手の範囲（<a href="../range/">ハンドレンジ</a>）を考える</li>
+        <li>それに対する自分のエクイティを見積もる</li>
+        <li><a href="../pot-odds/">ポットオッズ（コールに必要な勝率）</a>と比べる</li>
+      </ol>
+      <p>相手の手を 1 つに決めつけないのがコツです。たとえば JJ は、相手が QQ 以上か AK しか持たないなら約 36% ですが、もっと広い手で来る相手なら 50% を超えます。</p>
+
+      <h2>EV（期待値）との違い</h2>
+      <p>エクイティは「割合」、EV は「平均で何 bb 得するか」です。エクイティが低くても、相手を降ろせるならベットの EV はプラスになることがあります。反対に、エクイティが足りていても、この先さらに払わされて損をすることもあります。</p>
+
+      <section class="try">
+        <h2>好きな手札で勝率を調べる</h2>
+        <p>JJ が、QQ 以上か AK だけの相手と当たった場面を入力してあります。手札は自由に書きかえられます。</p>
+        <a class="btn" href="../../#equity/p=JsJh&amp;p=QQ%2B%2C%20AKs%2C%20AKo">計算機で試す</a>
+      </section>
+    </main>
+    <!--guide:footer-->
+    </div>
+  </body>
+</html>
