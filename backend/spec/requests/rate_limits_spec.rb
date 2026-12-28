@@ -39,6 +39,16 @@ RSpec.describe "回数制限", type: :request do
     expect(statuses).to eq([401] * 10 + [429])
   end
 
+  it "再設定のメールは、IP を変えても同じアドレスには 1 時間に 3 回まで。1 つの IP からは 5 回まで" do
+    allow(ResetMail).to receive(:available?).and_return(true)
+    ask = lambda do |email, ip|
+      post "/api/password_resets", params: { email: }, headers: { "CF-Connecting-IP" => ip }, as: :json
+      response.status
+    end
+    expect(Array.new(4) { |i| ask.(i.odd? ? "a@example.com" : " A@example.com", "203.0.113.#{i}") }).to eq([202] * 3 + [429])
+    expect(Array.new(6) { |i| ask.("u#{i}@example.com", "198.51.100.1") }).to eq([202] * 5 + [429])
+  end
+
   it "AI コーチは 1 人 20 回、アカウントを増やしても全体で 1 時間 30 回まで" do
     ask = ->(headers) { post("/api/decisions/0/coach", headers:); response.status }
     first, second = create_list(:user, 2).map { auth_headers(_1) }

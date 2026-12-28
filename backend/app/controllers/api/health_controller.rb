@@ -3,7 +3,7 @@ module Api
   class HealthController < ApplicationController
     def show
       ActiveRecord::Base.connection.execute("SELECT 1")
-      render json: { ok: true, rails: Rails.version, ruby: RUBY_VERSION }
+      render json: { ok: true, rails: Rails.version, ruby: RUBY_VERSION, password_reset: ResetMail.available? }
     end
   end
 end

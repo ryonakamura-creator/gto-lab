@@ -8,6 +8,11 @@ class User < ApplicationRecord
     password_salt&.last(10)
   end
 
+  # パスワード再設定のメールに入れるトークン。パスワードを変えると無効になるので、1 回しか使えない。
+  generates_token_for :password_reset, expires_in: 30.minutes do
+    password_salt&.last(10)
+  end
+
   normalizes :email, with: ->(e) { e.strip.downcase }
 
   validates :email, presence: true, uniqueness: true, format: { with: URI::MailTo::EMAIL_REGEXP }

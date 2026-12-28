@@ -45,7 +45,7 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
 /** API が別のサーバーにあるか（公開版）。無料プランのサーバーは寝ているので、起動を待つ必要がある。 */
 export const isRemoteApi = BASE !== '';
 
-export interface Health { ok: boolean; rails: string; ruby: string }
+export interface Health { ok: boolean; rails: string; ruby: string; password_reset?: boolean }
 
 /** 1 回だけ確認する。502・通信失敗・時間切れ・JSON 以外の応答は、すべて null にする。 */
 async function checkHealth(timeoutMs: number): Promise<Health | null> {
@@ -83,6 +83,10 @@ export async function health(remote = isRemoteApi): Promise<Health | null> {
 export const signup = (email: string, name: string, password: string) =>
   request<{ token: string; user: User }>('POST', '/signup', { user: { email, name, password } });
 export const login = (email: string, password: string) => request<{ token: string; user: User }>('POST', '/login', { email, password });
+/** 再設定のメールを頼む。登録がないアドレスでも同じ返事が来る（登録の有無を教えないため）。 */
+export const requestPasswordReset = (email: string) => request<null>('POST', '/password_resets', { email });
+/** メールのリンクに入っているトークンで、新しいパスワードに変える。そのままログインする。 */
+export const resetPassword = (token: string, password: string) => request<{ token: string; user: User }>('PATCH', '/password_resets', { token, password });
 /** 退会。アカウントと保存したデータをすべて消す。 */
 export const deleteAccount = (password: string) => request<null>('POST', '/me/deletion', { password });
 export const me = () => request<{ user: User }>('GET', '/me');

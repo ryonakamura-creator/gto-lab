@@ -19,5 +19,12 @@ services:
         value: https://ryonakamura-creator.github.io
       - key: RAILS_MAX_THREADS
         value: "3"
+      # パスワード再設定のメール（Brevo）。3 つそろうと、画面に「パスワードを忘れた」が出る
+      - key: APP_URL
+        value: https://ryonakamura-creator.github.io/gto-lab/
+      - key: BREVO_API_KEY
+        sync: false
+      - key: MAIL_FROM # Brevo に登録した送信元のメールアドレス
+        sync: false
       - key: ANTHROPIC_API_KEY # AI コーチを使うときだけ入れる（空なら AI コーチは使えないだけ）
         sync: false

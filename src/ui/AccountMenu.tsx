@@ -1,13 +1,15 @@
 import { useState, type FormEvent } from 'react';
-import { ApiError, isRemoteApi } from '../api/client';
+import { ApiError, isRemoteApi, requestPasswordReset } from '../api/client';
 import { useAuth } from './auth';
 import { HeaderMenu } from './HeaderMenu';
 
 /** ヘッダー右上のログイン / 登録とメニュー。バックエンドがない環境ではメニューだけを出す。 */
 export function AccountMenu() {
-  const { backend, user, expired, login, signup, logout } = useAuth();
+  const { backend, backendInfo, user, expired, login, signup, logout } = useAuth();
   const [open, setOpen] = useState(false);
-  const [mode, setMode] = useState<'login' | 'signup'>('login');
+  const [mode, setMode] = useState<'login' | 'signup' | 'forgot'>('login');
+  /** 再設定のメールを頼み終えたか */
+  const [sent, setSent] = useState(false);
   const [email, setEmail] = useState('');
   const [name, setName] = useState('');
   const [password, setPassword] = useState('');
@@ -33,6 +35,7 @@ export function AccountMenu() {
     e.preventDefault();
     setBusy(true); setError('');
     try {
+      if (mode === 'forgot') { await requestPasswordReset(email); setSent(true); return; }
       if (mode === 'login') await login(email, password);
       else await signup(email, name, password);
       setOpen(false); setLeft(false); setPassword('');
@@ -40,6 +43,9 @@ export function AccountMenu() {
       setError((err as Error).message);
     } finally { setBusy(false); }
   };
+
+  const go = (m: typeof mode) => { setMode(m); setError(''); setSent(false); };
+  const title = { login: 'ログイン', signup: 'アカウント登録', forgot: 'パスワードの再設定' }[mode];
 
   return (
     <div className="account">
@@ -50,23 +56,25 @@ export function AccountMenu() {
       {open && (
         <div className="modal-backdrop" onClick={() => setOpen(false)}>
           <form className="modal panel" onClick={(e) => e.stopPropagation()} onSubmit={submit}>
-            <h2>{mode === 'login' ? 'ログイン' : 'アカウント登録'}</h2>
-            <p className="sub">ログインすると、CPU 対戦の全ハンドがサーバー（Rails）に保存され、「成績分析」で苦手な場面を分析・復習できます。</p>
+            <h2>{title}</h2>
+            <p className="sub">{mode === 'forgot' ? '登録したメールアドレスに、再設定のリンクを送ります。' : 'ログインすると、CPU 対戦の全ハンドがサーバー（Rails）に保存され、「成績分析」で苦手な場面を分析・復習できます。'}</p>
             {mode === 'signup' && (
               <div className="field"><label htmlFor="acc-name">表示名</label><input id="acc-name" type="text" value={name} onChange={(e) => setName(e.target.value)} required maxLength={30} /></div>
             )}
             <div className="field"><label htmlFor="acc-email">メールアドレス</label><input id="acc-email" type="text" inputMode="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} required /></div>
-            <div className="field"><label htmlFor="acc-pw">パスワード（8 文字以上）</label><input id="acc-pw" type="password" autoComplete={mode === 'login' ? 'current-password' : 'new-password'} value={password} onChange={(e) => setPassword(e.target.value)} required minLength={8} /></div>
+            {mode !== 'forgot' && <div className="field"><label htmlFor="acc-pw">パスワード（8 文字以上）</label><input id="acc-pw" type="password" autoComplete={mode === 'login' ? 'current-password' : 'new-password'} value={password} onChange={(e) => setPassword(e.target.value)} required minLength={8} /></div>}
+            {mode === 'login' && backendInfo?.password_reset && <button className="link-btn" type="button" onClick={() => go('forgot')}>パスワードを忘れた</button>}
+            {sent && <p className="sub" role="status">登録があれば、数分以内にメールが届きます。リンクは 30 分間使えます。届かないときは、迷惑メールとアドレスの間違いを確認してください。</p>}
             {mode === 'signup' && (
               <p className="hint">
-                パスワードの再設定はまだできないので、忘れないように保管してください。登録する前に
+                {backendInfo?.password_reset ? 'パスワードを忘れたときに使うので、メールアドレスは正しく入力してください。' : 'パスワードの再設定はまだできないので、忘れないように保管してください。'}登録する前に
                 <a href="#privacy" onClick={() => setOpen(false)}>個人情報の扱い</a>をご確認ください。
               </p>
             )}
             {error && <p className="error">{error}</p>}
             <div className="row" style={{ marginTop: 6 }}>
-              <button className="btn" type="submit" disabled={busy}>{busy ? '送信中…' : mode === 'login' ? 'ログイン' : '登録'}</button>
-              <button className="btn secondary" type="button" onClick={() => { setMode(mode === 'login' ? 'signup' : 'login'); setError(''); }}>
+              <button className="btn" type="submit" disabled={busy || sent}>{busy ? '送信中…' : { login: 'ログイン', signup: '登録', forgot: 'メールを送る' }[mode]}</button>
+              <button className="btn secondary" type="button" onClick={() => go(mode === 'login' ? 'signup' : 'login')}>
                 {mode === 'login' ? 'アカウントを作る' : 'ログインに戻る'}
               </button>
             </div>

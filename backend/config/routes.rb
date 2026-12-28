@@ -5,6 +5,7 @@ Rails.application.routes.draw do
     post "login", to: "sessions#create"
     get "me", to: "users#me"
     post "me/deletion", to: "users#destroy" # 退会。パスワードを本文で送るので DELETE にしない
+    resource :password_reset, path: "password_resets", only: %i[create update]
     resources :hands, only: %i[index create]
     get "stats", to: "stats#show"
     resources :reviews, only: %i[index update]
