@@ -1,8 +1,9 @@
 import { useState, type FormEvent } from 'react';
 import { ApiError, isRemoteApi } from '../api/client';
 import { useAuth } from './auth';
+import { HeaderMenu } from './HeaderMenu';
 
-/** ヘッダー右上のログイン / 登録。バックエンドがない環境では何も出さない。 */
+/** ヘッダー右上のログイン / 登録とメニュー。バックエンドがない環境ではメニューだけを出す。 */
 export function AccountMenu() {
   const { backend, user, expired, login, signup, logout } = useAuth();
   const [open, setOpen] = useState(false);
@@ -15,14 +16,14 @@ export function AccountMenu() {
   const [leaving, setLeaving] = useState(false);
   const [left, setLeft] = useState(false);
 
-  if (backend === 'checking' && isRemoteApi) return <div className="account muted">サーバー起動中…</div>;
-  if (backend !== 'online') return null;
+  const menu = <HeaderMenu userName={backend === 'online' ? user?.name : undefined} onLogout={logout} onLeave={() => setLeaving(true)} />;
+  if (backend !== 'online') {
+    return <div className="account">{backend === 'checking' && isRemoteApi && <span className="muted">サーバー起動中…</span>}{menu}</div>;
+  }
   if (user) {
     return (
       <div className="account">
-        <span className="muted">ログイン中:</span> <b>{user.name}</b>
-        <button className="btn secondary small" onClick={logout}>ログアウト</button>
-        <button className="link-btn" onClick={() => setLeaving(true)}>退会</button>
+        {menu}
         {leaving && <DeleteAccountModal onClose={() => setLeaving(false)} onDone={() => { setLeaving(false); setLeft(true); }} />}
       </div>
     );
@@ -45,6 +46,7 @@ export function AccountMenu() {
       {expired && <span className="error" role="alert">ログインの期限が切れました。もう一度ログインしてください。</span>}
       {left && <span role="status">退会しました。保存したデータを消しました。</span>}
       <button className="btn small" onClick={() => setOpen(true)}>ログイン / 登録</button>
+      {menu}
       {open && (
         <div className="modal-backdrop" onClick={() => setOpen(false)}>
           <form className="modal panel" onClick={(e) => e.stopPropagation()} onSubmit={submit}>

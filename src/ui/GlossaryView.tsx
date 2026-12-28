@@ -14,7 +14,7 @@ export function GlossaryView() {
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
   useEffect(() => {
-    if (target) document.getElementById(`term-${target}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    if (target) document.getElementById(`term-${target}`)?.scrollIntoView({ block: 'center' });
   }, [target]);
 
   const filtered = useMemo(() => {
