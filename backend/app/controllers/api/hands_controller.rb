@@ -46,7 +46,7 @@ module Api
 
     def decision_params
       Array(params.dig(:hand, :decisions)).map do |d|
-        d.permit(*DECISION_FIELDS).merge(options: d[:options].to_a.map { |o| o.permit(:id, :label, :ev, :stdErr).to_h })
+        d.permit(*DECISION_FIELDS).merge(options: d[:options].to_a.map { |o| o.permit(:id, :label, :ev, :stdErr, :oversized).to_h })
       end
     end
 

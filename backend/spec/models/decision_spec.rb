@@ -43,6 +43,14 @@ RSpec.describe Decision do
       expect(create(:decision, options: opts).grade).to eq "close"
     end
 
+    it "大きすぎるオールインは、EV が一番高くても最善にしない" do
+      opts = [{ "id" => "check", "label" => "チェック", "ev" => 2.0, "stdErr" => 0.1 }, { "id" => "b33", "label" => "ベット", "ev" => 2.8, "stdErr" => 0.1 },
+              { "id" => "allin", "label" => "オールイン", "ev" => 3.8, "stdErr" => 0.3, "oversized" => true }]
+      d = create(:decision, options: opts, chosen_id: "check", chosen_label: "チェック")
+      expect(d.best_id).to eq "b33"
+      expect(d.ev_loss.to_f).to eq 0.8
+    end
+
     it "最善手を選べば best" do
       expect(create(:decision, chosen_id: "fold", chosen_label: "フォールド").grade).to eq "best"
     end

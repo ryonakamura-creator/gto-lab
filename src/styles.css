@@ -207,6 +207,7 @@ input[type='text']:focus, input[type='number']:focus, select:focus { outline: 2p
 .ev-row.chosen { outline: 1px solid var(--text-secondary); }
 .ev-row em { font-style: normal; font-size: 11px; color: var(--good); margin-left: 4px; }
 .ev-row em.you { color: var(--text-secondary); }
+.ev-row em.off { color: var(--text-secondary); }
 .ev-row .bar { position: relative; height: 10px; background: var(--surface-3); border-radius: 3px; }
 .ev-row .bar::after { content: ''; position: absolute; left: 50%; top: -2px; bottom: -2px; width: 1px; background: var(--text-muted); }
 .ev-row .bar i { position: absolute; top: 0; bottom: 0; border-radius: 2px; }

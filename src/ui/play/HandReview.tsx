@@ -5,9 +5,11 @@ import { grade, sign, type Decision } from './model';
 /** 1 回の判断の答え合わせ（最善手との差）。 */
 export function Feedback({ d }: { d: Decision }) {
   const g = grade(d);
+  // 大きすぎるオールインは、EV が高く出ても「ほぼ最善」とは言わない
+  const oversized = g.kind === 'close' && g.chosen.oversized;
   return (
     <div className={`feedback ${g.kind === 'best' ? 'good' : g.kind === 'close' ? 'ok' : 'bad'}`}>
-      <div className="title">{g.kind === 'best' ? '✓ 最善のアクション' : g.kind === 'close' ? '△ ほぼ最善（誤差の範囲）' : '✗ もっと良いアクションがありました'}</div>
+      <div className="title">{g.kind === 'best' ? '✓ 最善のアクション' : g.kind === 'close' ? oversized ? '△ この CPU には通りますが、大きすぎるオールインです' : '△ ほぼ最善（誤差の範囲）' : '✗ もっと良いアクションがありました'}</div>
       <div className="num">
         あなた: {d.chosenLabel}（EV {sign(g.chosen.ev)}bb） · 最善: {g.best.label}（EV {sign(g.best.ev)}bb）
         {g.loss > 0.005 && <> · 損失 <b>{g.loss.toFixed(2)}bb</b></>}

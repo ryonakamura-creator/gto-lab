@@ -14,7 +14,7 @@ export type Part = string | { term: string; text: string };
 export interface Explanation {
   /** 結論（最善手と、次点との差）。 */
   summary: Part[];
-  /** 理由（2〜4 個）。 */
+  /** 理由（2〜4 個。大きすぎるオールインの注意書きが付くと 1 つ増える）。 */
   points: Part[][];
 }
 
@@ -45,11 +45,13 @@ function drawName(outs: number): string {
 
 export function explain(a: Analysis): Explanation {
   const ins = a.insight;
-  const byEv = [...a.options].sort((x, y) => y.ev - x.ev);
+  // 大きすぎるオールインはおすすめの対象外なので、ほかの手との比較にも使わない（最後に注意書きだけ出す）
+  const usable = a.options.filter((o) => !o.oversized);
+  const byEv = [...usable].sort((x, y) => y.ev - x.ev);
   const best = a.options.find((o) => o.id === a.bestId)!;
   const second = byEv.find((o) => o.id !== best.id);
   const kind = kindOf(best);
-  const aggr = a.options.filter((o) => kindOf(o) === 'aggr').sort((x, y) => y.ev - x.ev);
+  const aggr = usable.filter((o) => kindOf(o) === 'aggr').sort((x, y) => y.ev - x.ev);
   const bestAggr = aggr[0];
   const ahead = ins.aheadNow;
   const k = ins.opponents;
@@ -221,7 +223,12 @@ export function explain(a: Analysis): Explanation {
       : ['あなたは先に行動する（', T('position', 'ポジション'), 'がない）ので、大きなポットを作ると不利になりやすい立場です。']);
   }
 
-  return { summary, points: points.slice(0, 4) };
+  const shown = points.slice(0, 4);
+  const jam = a.options.find((o) => o.oversized);
+  if (jam && jam.ev > best.ev) {
+    shown.push([`「${jam.label}」の EV は ${bb(jam.ev)} と高く出ていますが、おすすめからは外しています。この CPU が大きすぎるベットに降りやすいためで、人が相手だと強い手にだけコールされ、大きく失いやすい打ち方です。`]);
+  }
+  return { summary, points: shown };
 }
 
 /** 画面以外（テストなど）で使う、文章だけにした版。 */

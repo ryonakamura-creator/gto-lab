@@ -182,3 +182,18 @@ describe('explain: river', () => {
     }
   });
 });
+
+describe('大きすぎるオールインの注意書き', () => {
+  const run = (jamEv: number) => explain(analysis([
+    { id: 'check', label: 'チェック', ev: 2.2, stdErr: 0.1 },
+    { id: 'b33', label: 'ベット 33%', ev: 2.8, stdErr: 0.1, foldNow: 0.45, evIfContinued: 0.2, putInBb: 1.8 },
+    { id: 'allin', label: 'オールイン（197.5bb）', ev: jamEv, stdErr: 0.4, foldNow: 0.98, evIfContinued: -150, putInBb: 197.5, oversized: true },
+  ], 'b33', { aheadNow: 0.3, category: 0 }));
+
+  it('EV が最善より高いときだけ理由を出し、次点の比較には使わない', () => {
+    const high = run(3.8), low = run(-1);
+    expect(toPlainText(high.summary)).toContain('次に良い「チェック」より 0.60bb 得');
+    expect(high.points.map(toPlainText).join()).toContain('おすすめからは外しています');
+    expect(low.points.map(toPlainText).join()).not.toContain('オールイン');
+  });
+});

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { COMBO_CARDS, NUM_COMBOS, parseCards, type Card } from '../engine/cards';
 import { mulberry32 } from '../engine/rng';
-import { analyze, posterior, type CpuDecision } from './ev';
+import { setCpuStyle } from './cpu';
+import { analyze, isOversized, posterior, type CpuDecision } from './ev';
 import { BB, applyAction, newHand, options, pot, toCall, type HandState } from './holdem';
 
 const H = (...hs: string[]) => hs.map((h) => parseCards(h) as [Card, Card]);
@@ -139,5 +140,45 @@ describe('analyze: 「最善」が不自然にならない', () => {
     g.go((id) => id.startsWith('raise3'));
     const a = analyze(g.state, 0, g.hist, 800, 1);
     expect(a.bestId).toBe('fold');
+  });
+});
+
+describe('大きすぎるオールイン', () => {
+  // 利用者からの指摘: 200bb・5 人で UTG が KTo をオープン、BB だけコール。フロップはお互いチェック
+  const spot = (street: 2 | 3) => {
+    setCpuStyle('loose');
+    const full = parseCards('8h6d9c5c3s'), hist: CpuDecision[] = [];
+    let s = newHand(5, 200, 0, rng, H('AsAd', 'QsQd', '4c4d', 'KcTh', 'JsJd')); // 0=BTN … 3=UTG（あなた）
+    for (const id of ['open25', 'fold', 'fold', 'fold', 'call', 'check', 'check', 'check', ...(street === 3 ? ['check', 'check'] : [])]) {
+      const o = options(s), choice = o.findIndex((x) => x.id === id), before = s.street;
+      if (s.toAct !== 3) hist.push({ state: s, choice });
+      s = applyAction(s, o[choice].action, rng);
+      if (s.street !== before) s = { ...s, board: full.slice(0, s.street + 2) };
+    }
+    expect([s.toAct, s.street]).toEqual([3, street]);
+    const a = analyze(s, 3, hist, 600, 1);
+    setCpuStyle('standard');
+    return a;
+  };
+
+  it('5.5bb のポットへの 197.5bb のオールインは、EV が高く出ても最善にしない', () => {
+    for (const street of [2, 3] as const) {
+      const a = spot(street);
+      expect(a.options.find((o) => o.id === 'allin')!.oversized).toBe(true);
+      expect(a.bestId).not.toBe('allin');
+      expect(a.bestId).toBe(a.options.filter((o) => o.id !== 'allin').reduce((x, y) => (y.ev > x.ev ? y : x)).id);
+    }
+  });
+
+  it('スタックが短いときや、ポットに見合うオールインは対象外にしない', () => {
+    const jam = (s: HandState) => isOversized(s, options(s).find((o) => o.id === 'allin')!);
+    const opened = (stack: number) => applyAction(newHand(2, stack, 0, rng), { type: 'raise', to: 250 }, rng);
+    expect(jam(opened(20))).toBe(false); // 20bb: オープンに対するオールインは普通の打ち方
+    expect(jam(newHand(2, 20, 0, rng))).toBe(true); // 誰もレイズしていないなら、20bb でも小さなレイズが普通
+    expect(jam(opened(100))).toBe(true);
+    let s = opened(20);
+    s = applyAction(s, { type: 'raise', to: 750 }, rng);
+    s = applyAction(s, { type: 'call' }, rng); // ポット 15bb、残り 12.5bb
+    expect(jam(s)).toBe(false);
   });
 });

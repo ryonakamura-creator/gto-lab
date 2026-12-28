@@ -127,7 +127,8 @@ class Decision < ApplicationRecord
   def derive_fields
     return if options.blank? || chosen_id.blank?
 
-    best = Array(options).max_by { |o| o["ev"].to_f }
+    # 大きすぎるオールインは、CPU が降りやすいせいで EV が高く出るので、最善の対象にしない（画面側の isOversized と対応）
+    best = Array(options).reject { |o| o["oversized"] }.max_by { |o| o["ev"].to_f }
     chosen = option(chosen_id)
     return if best.nil? || chosen.nil?
 

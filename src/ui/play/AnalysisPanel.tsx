@@ -27,7 +27,7 @@ export function AnalysisPanel({ a, chosenId }: { a: Analysis; chosenId?: string 
         <div className="ev-list">
           {a.options.map((o) => (
             <div key={o.id} className={`ev-row${o.id === a.bestId ? ' best' : ''}${o.id === chosenId ? ' chosen' : ''}`}>
-              <span className="lbl">{o.label}{o.id === a.bestId && <em> 最善</em>}{o.id === chosenId && <em className="you"> あなた</em>}</span>
+              <span className="lbl">{o.label}{o.id === a.bestId && <em> 最善</em>}{o.oversized && <em className="off"> 対象外</em>}{o.id === chosenId && <em className="you"> あなた</em>}</span>
               <span className="bar"><i style={{ width: `${(Math.abs(o.ev) / max) * 50}%`, [o.ev >= 0 ? 'left' : 'right']: '50%' } as CSSProperties} className={o.ev >= 0 ? 'pos' : 'neg'} /></span>
               <span className="num val">{sign(o.ev)}bb</span>
             </div>

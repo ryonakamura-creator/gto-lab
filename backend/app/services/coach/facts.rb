@@ -48,7 +48,7 @@ module Coach
       lines << "- 判定: #{{ 'best' => '最善', 'close' => 'ほぼ最善（誤差の範囲）', 'mistake' => 'ミス' }[d.grade]}"
       lines << ""
       lines << "## 選択肢"
-      options.each { |o| lines << "- #{o['label']}（id: #{o['id']}）" }
+      options.each { |o| lines << "- #{o['label']}（id: #{o['id']}）#{'※ポットに対して大きすぎるため、EV が高くても最善の対象外' if o['oversized']}" }
       lines << ""
       lines << "## 事実（解説に使ってよい数字はこれだけ）"
       list.each { |f| lines << "- #{f.key} = #{format_value(f)}（#{f.label}）" }

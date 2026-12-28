@@ -1,5 +1,5 @@
 import type { Card } from '../engine/cards';
-import { evaluate } from '../engine/evaluator';
+import { categoryOf, evaluate } from '../engine/evaluator';
 import { classOfCards, NUM_CLASSES } from '../engine/range';
 import { mulberry32, type Rng } from '../engine/rng';
 import { EQUITY, WEIGHTS } from '../solver/pushfold';
@@ -77,6 +77,17 @@ export function strength(hole: readonly [Card, Card], board: readonly Card[], sa
   return v;
 }
 
+/**
+ * どんな大きさのベットにも降りない手か: 自分の手札を使ったスリーカード以上で、ボードに負けていないもの。
+ * これがないと「大きく打てばストレートでも降りる」CPU になり、何を持っていてもオールインが得という EV になる。
+ * e の条件は、ボードにフラッシュやストレートが見えていて、スリーカードなどが強くない場面を除くため。
+ */
+function isMonster(hole: readonly [Card, Card], board: readonly Card[], e: number): boolean {
+  if (e < 0.82) return false;
+  const mine = categoryOf(evaluate([...hole, ...board]));
+  return mine >= 3 && mine > categoryOf(evaluate(board));
+}
+
 const sigmoid = (x: number) => 1 / (1 + Math.exp(-x));
 
 /**
@@ -139,7 +150,7 @@ export function setCpuStyle(style: CpuStyle): void {
 }
 
 /** 選択肢ごとのサイズ（ポットに対する上乗せ額の比率）。パッシブな選択肢は 0。 */
-function sizeRatio(s: HandState, o: Option): number {
+export function sizeRatio(s: HandState, o: Option): number {
   if (o.action.type !== 'raise') return 0;
   const p = s.toAct;
   const tc = toCall(s);
@@ -280,7 +291,7 @@ export function policy(s: HandState, opts: Option[], hole: readonly [Card, Card]
     const bigPot = TUNE.bigPot * Math.max(0, Math.log2(P / (10 * BB)));
     const required = Math.max(perOpp(odds + 0.04), TUNE.callBase + TUNE.callSlope * Math.min(betRatio, 1.5) + overbet + vsRaise + commit + bigPot + 0.03 * (k - 1)) +
       (s.street >= 2 ? TUNE.lateStreet : 0) + caution;
-    const pCont = sigmoid((e - required) * 16);
+    const pCont = Math.max(sigmoid((e - required) * 16), isMonster(hole, s.board, e) ? 0.98 : 0);
     let raiseShare = sigmoid((e - 0.8 - 0.02 * (k - 1)) * 18);
     if (checkedThisStreet(s, p) && raisesNow === 1) {
       // チェックレイズ: 主導権のない側は強い手でもいったんチェックし、相手のベットにレイズで返す。
