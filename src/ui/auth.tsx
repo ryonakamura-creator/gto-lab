@@ -4,12 +4,13 @@ import * as api from '../api/client';
 type Backend = 'checking' | 'online' | 'offline';
 interface AuthState {
   backend: Backend;
-  backendInfo: { rails: string; ruby: string } | null;
+  backendInfo: api.Health | null;
   user: api.User | null;
   /** ログインの期限が切れて、自動でログアウトしたか。ログインし直すと false に戻る。 */
   expired: boolean;
   login: (email: string, password: string) => Promise<void>;
   signup: (email: string, name: string, password: string) => Promise<void>;
+  resetPassword: (token: string, password: string) => Promise<void>;
   logout: () => void;
   deleteAccount: (password: string) => Promise<void>;
 }
@@ -48,10 +49,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(r.user);
     setExpired(false);
   }, []);
+  const resetPassword = useCallback(async (token: string, password: string) => {
+    const r = await api.resetPassword(token, password);
+    api.setToken(r.token);
+    setUser(r.user);
+    setExpired(false);
+  }, []);
   const logout = useCallback(() => { api.setToken(null); setUser(null); setExpired(false); }, []);
   const deleteAccount = useCallback(async (password: string) => { await api.deleteAccount(password); logout(); }, [logout]);
 
-  const value = useMemo(() => ({ backend, backendInfo, user, expired, login, signup, logout, deleteAccount }), [backend, backendInfo, user, expired, login, signup, logout, deleteAccount]);
+  const value = useMemo(() => ({ backend, backendInfo, user, expired, login, signup, resetPassword, logout, deleteAccount }), [backend, backendInfo, user, expired, login, signup, resetPassword, logout, deleteAccount]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 

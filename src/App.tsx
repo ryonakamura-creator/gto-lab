@@ -6,6 +6,7 @@ import { EquityView } from './ui/EquityView';
 import { GlossaryView } from './ui/GlossaryView';
 import { PlayView } from './ui/PlayView';
 import { PrivacyView } from './ui/PrivacyView';
+import { ResetPasswordView } from './ui/ResetPasswordView';
 import { SolverView } from './ui/SolverView';
 import { TheoryView } from './ui/TheoryView';
 import { TrainerView } from './ui/TrainerView';
@@ -19,8 +20,8 @@ const TABS = [
   { id: 'theory', label: '理論と検証', view: TheoryView },
   { id: 'glossary', label: '用語集', view: GlossaryView },
 ] as const;
-/** タブには出さず、右上のメニューから開くページ */
-const PAGES = [...TABS, { id: 'privacy', label: '個人情報の扱い', view: PrivacyView }] as const;
+/** タブには出さず、右上のメニューや再設定のメールから開くページ */
+const PAGES = [...TABS, { id: 'privacy', label: '個人情報の扱い', view: PrivacyView }, { id: 'reset', label: 'パスワードの再設定', view: ResetPasswordView }] as const;
 type TabId = (typeof PAGES)[number]['id'];
 
 /** URL のハッシュでタブを切り替える。"#trainer" や、用語を直接開く "#glossary/ev" など。 */
