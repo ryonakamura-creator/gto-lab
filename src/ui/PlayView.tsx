@@ -6,6 +6,7 @@ import { CPU_STYLES, policy, sample, setCpuStyle, type CpuStyle } from '../game/
 import type { Analysis, CpuDecision } from '../game/ev';
 import { BB, MAX_PLAYERS, STREET_NAMES, applyAction, describeAction, fmtBb, live, newHand, options, positionName, pot, raisesThisStreet, toCall, type HandState } from '../game/holdem';
 import { saveHand, type HandDto } from '../api/client';
+import { recordVisit } from '../api/visits';
 import { useAuth } from './auth';
 import { solver } from '../workers/client';
 import { PlayingCard } from './PlayingCard';
@@ -35,7 +36,9 @@ export function PlayView() {
   const counted = useRef(0);
   /** ボードを主役にするため、設定と使い方は閉じておく。初めての人には使い方を見せる（スマホでは画面が埋まるので閉じておく）。 */
   const [panel, setPanel] = useState<'' | 'settings' | 'guide'>(() => (window.innerWidth > 640 && stats.hands === 0 ? 'guide' : ''));
-  const { user, expired } = useAuth();
+  const { backend, user, expired } = useAuth();
+  /** 自分で判断したハンドを、1 回でも終えたか（利用者数に使う） */
+  const played = useRef(false);
   const [saveStatus, setSaveStatus] = useState<'' | 'saving' | 'saved' | 'error'>('');
   /** いま画面に出ているハンドの保存内容。送り直すときも同じ内容（同じ client_key）を使う。 */
   const saving = useRef<HandDto | null>(null);
@@ -90,6 +93,12 @@ export function PlayView() {
     // ログイン中なら、ハンドと全判断を Rails に保存する（失敗してもプレイは続けられる）。
     if (user) save({ client_key: newHandKey(), ...toHandDto(s, game.decisions, stackBb, net) });
   }, [s.done, s, game.decisions, game.handNo, stackBb, user, save]);
+
+  // 遊んだ人として数える。サーバーの起動前に終えたハンドは、つながってから知らせる
+  useEffect(() => {
+    if (s.done && game.decisions.length) played.current = true;
+    if (played.current && backend === 'online') void recordVisit('play');
+  }, [s.done, game.decisions.length, backend]);
 
   const act = useCallback((id: string) => {
     if (!heroTurn || !analysis) return;

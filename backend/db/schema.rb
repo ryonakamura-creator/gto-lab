@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.0].define(version: 2026_12_28_000002) do
+ActiveRecord::Schema[8.0].define(version: 2026_12_28_000003) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -86,6 +86,15 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_28_000002) do
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.index ["email"], name: "index_users_on_email", unique: true
+  end
+
+  create_table "visit_counts", force: :cascade do |t|
+    t.date "day", null: false
+    t.string "event", null: false
+    t.integer "people", default: 0, null: false
+    t.integer "first_in_week", default: 0, null: false
+    t.integer "repeaters", default: 0, null: false
+    t.index ["day", "event"], name: "index_visit_counts_on_day_and_event", unique: true
   end
 
   add_foreign_key "decisions", "hand_records", on_delete: :cascade

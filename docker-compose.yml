@@ -28,6 +28,8 @@ services:
       RAILS_ENV: development
       # AI コーチを使うときだけ設定する（例: ANTHROPIC_API_KEY=... docker compose up）
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      # このアドレスでログインすると「利用者数」を見られる
+      OWNER_EMAIL: ${OWNER_EMAIL:-}
     ports:
       - "3000:3000"
     depends_on:

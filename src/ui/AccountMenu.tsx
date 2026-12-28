@@ -18,7 +18,7 @@ export function AccountMenu() {
   const [leaving, setLeaving] = useState(false);
   const [left, setLeft] = useState(false);
 
-  const menu = <HeaderMenu userName={backend === 'online' ? user?.name : undefined} onLogout={logout} onLeave={() => setLeaving(true)} />;
+  const menu = <HeaderMenu userName={backend === 'online' ? user?.name : undefined} owner={user?.owner} onLogout={logout} onLeave={() => setLeaving(true)} />;
   if (backend !== 'online') {
     return <div className="account">{backend === 'checking' && isRemoteApi && <span className="muted">サーバー起動中…</span>}{menu}</div>;
   }

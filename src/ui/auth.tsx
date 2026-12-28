@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import * as api from '../api/client';
+import { recordVisit, stopCounting } from '../api/visits';
 
 type Backend = 'checking' | 'online' | 'offline';
 interface AuthState {
@@ -27,6 +28,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     api.setSessionExpiredHandler(() => { setUser(null); setExpired(true); });
     void (async () => {
+      if (api.isRemoteApi) void recordVisit('open');
       const h = await api.health();
       setBackend(h ? 'online' : 'offline');
       setBackendInfo(h);
@@ -34,8 +36,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         // トークンが無効なら、api 側が消して知らせてくる。サーバーの一時的なエラーではログアウトさせない
         try { setUser((await api.me()).user); } catch { /* ログインしていない状態のまま続ける */ }
       }
+      // サーバーの起動中で届いていなければ、ここで送り直す
+      if (h) void recordVisit('open');
     })();
   }, []);
+  // 運営者のブラウザは、利用者数に入れない
+  useEffect(() => { if (user?.owner) stopCounting(); }, [user]);
 
   const login = useCallback(async (email: string, password: string) => {
     const r = await api.login(email, password);
