@@ -1,4 +1,4 @@
-import { COMBO_CARDS, NUM_COMBOS, type Card } from '../engine/cards';
+import { COMBO_CARDS, NUM_COMBOS, rankOf, type Card } from '../engine/cards';
 import { categoryOf, evaluate, type Category } from '../engine/evaluator';
 import { COMBO_CLASS, NUM_CLASSES, classOfCards } from '../engine/range';
 import { mulberry32, type Rng } from '../engine/rng';
@@ -56,6 +56,15 @@ export const isOversized = (s: HandState, o: Option): boolean =>
   o.id === 'allin' && o.action.type === 'raise' && sizeRatio(s, o) > OVERSIZE_RATIO &&
   !(s.street === 0 && s.currentBet > BB && o.action.to <= SHORT_JAM_BB * BB);
 
+export interface Draws {
+  /** ストレートが完成する数字（0 = 2 … 12 = A）。 */
+  straightRanks: number[];
+  /** フラッシュ（ストレートフラッシュを含む）になる枚数。 */
+  flush: number;
+  /** フルハウス・フォーカードになる枚数。 */
+  full: number;
+}
+
 /** 解説を作るための、その場面の特徴。 */
 export interface Insight {
   street: number;
@@ -65,8 +74,10 @@ export interface Insight {
   category?: Category;
   /** フロップ以降: 今この瞬間に、相手の推定レンジの何割に勝っているか（相手が複数なら全員に勝っている割合の推定）。 */
   aheadNow?: number;
-  /** ストレート・フラッシュになるカードの枚数（ターンまで）。 */
+  /** 次の 1 枚でストレート以上になるカードの枚数（ターンまで）。 */
   outs: number;
+  /** outs の中身。枚数だけでは何のドローか分からない（ガットショットも、ツーペアからのフルハウスも 4 枚）ので、完成する役ごとに分ける。 */
+  draws: Draws;
   /** フロップ以降で最後に行動できるか（ポジションがあるか）。 */
   inPosition: boolean;
   /** 前のストリート（プリフロップならこのストリート）で最後にレイズしたのが自分か（主導権）。 */
@@ -283,6 +294,7 @@ export function insightOf(state: HandState, hero: number, weights: Map<number, F
     street: state.street,
     opponents: opps.length,
     outs: 0,
+    draws: { straightRanks: [], flush: 0, full: 0 },
     inPosition,
     hasInitiative: aggressor === hero,
     aggressorBehind: state.street > 0 && aggressor >= 0 && aggressor !== hero && !state.folded[aggressor] && !state.acted[aggressor],
@@ -315,10 +327,14 @@ export function insightOf(state: HandState, hero: number, weights: Map<number, F
     if (state.board.length < 5 && insight.category < 4) {
       for (let c = 0; c < 52; c++) {
         if (dead.has(c)) continue;
-        if (categoryOf(evaluate([...hole, ...state.board, c])) < 4) continue;
-        // ボードだけでストレート・フラッシュになるカードは、相手も同じ役になるので数えない
-        if (state.board.length === 4 && categoryOf(evaluate([...state.board, c])) >= 4) continue;
+        const made = categoryOf(evaluate([...hole, ...state.board, c]));
+        if (made < 4) continue;
+        // ボードだけでストレート以上になるカードは、相手も同じ役になるので数えない
+        if (categoryOf(evaluate([...state.board, c])) >= 4) continue;
         insight.outs++;
+        if (made === 4) { if (!insight.draws.straightRanks.includes(rankOf(c))) insight.draws.straightRanks.push(rankOf(c)); }
+        else if (made === 6 || made === 7) insight.draws.full++;
+        else insight.draws.flush++;
       }
     }
   }

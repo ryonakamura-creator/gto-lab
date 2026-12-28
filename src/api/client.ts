@@ -8,7 +8,7 @@
 const BASE = (import.meta.env.VITE_API_URL as string | undefined) ?? '';
 const TOKEN_KEY = 'gto-lab:token';
 
-export interface User { id: number; email: string; name: string }
+export interface User { id: number; email: string; name: string; /** 運営者か（利用者数を見られる） */ owner?: boolean }
 
 export class ApiError extends Error {
   constructor(message: string, readonly status: number) { super(message); }
@@ -144,3 +144,19 @@ export interface CoachResult {
   model: string;
 }
 export const askCoach = (decisionId: number) => request<CoachResult>('POST', `/decisions/${decisionId}/coach`);
+
+/**
+ * 利用者数を 1 人分足す（誰かは送らない。src/api/visits.ts）。
+ * サーバーが寝ている間に画面を閉じられても届きやすいように、事前確認（CORS のプリフライト）が要らない形で送り、keepalive を付ける。
+ */
+export async function postVisit(event: 'open' | 'play', firstInWeek: boolean, repeater: boolean): Promise<void> {
+  const body = new URLSearchParams({ event, first_in_week: firstInWeek ? '1' : '0', repeater: repeater ? '1' : '0' });
+  const res = await fetch(`${BASE}/api/visits`, { method: 'POST', body, keepalive: true, credentials: 'omit' });
+  if (!res.ok) throw new ApiError(`HTTP ${res.status}`, res.status);
+}
+export interface VisitReport {
+  /** 新しい順。repeaters は open のうち、前の日までに来たことがある人 */
+  days: { date: string; open: number; play: number; repeaters: number }[];
+  weeks: { start: string; open: number; play: number }[];
+}
+export const fetchVisits = () => request<VisitReport>('GET', '/visits');

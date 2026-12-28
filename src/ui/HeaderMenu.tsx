@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { CONTACT_URL } from '../links';
 
-/** 右上のメニュー。ログイン中だけ、ログアウトと退会も出す。 */
-export function HeaderMenu({ userName, onLogout, onLeave }: { userName?: string; onLogout: () => void; onLeave: () => void }) {
+/** 右上のメニュー。ログイン中だけ、ログアウトと退会も出す。運営者には利用者数も出す。 */
+export function HeaderMenu({ userName, owner, onLogout, onLeave }: { userName?: string; owner?: boolean; onLogout: () => void; onLeave: () => void }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
@@ -27,6 +27,7 @@ export function HeaderMenu({ userName, onLogout, onLeave }: { userName?: string;
         <div className="menu-list" id="header-menu">
           <a href={CONTACT_URL} target="_blank" rel="noreferrer" onClick={close}>お問い合わせ ↗</a>
           <a href="#privacy" onClick={close}>個人情報の扱い</a>
+          {owner && <a href="#visits" onClick={close}>利用者数</a>}
           {userName !== undefined && (
             <>
               <button onClick={() => { close(); onLogout(); }}>ログアウト</button>

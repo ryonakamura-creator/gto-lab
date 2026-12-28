@@ -31,6 +31,12 @@ RSpec.describe "回数制限", type: :request do
     expect(statuses.last).to eq 429
   end
 
+  it "利用者数は 1 つの IP から 1 時間に 60 回までしか数えない" do
+    statuses = Array.new(61) { post("/api/visits", params: { event: "open" }, headers: { "CF-Connecting-IP" => "203.0.113.7" }); response.status }
+    expect(statuses).to eq([204] * 60 + [429])
+    expect(VisitCount.sum(:people)).to eq 60
+  end
+
   it "ログインは 1 つの IP から 3 分に 10 回まで" do
     statuses = Array.new(11) do
       post "/api/login", params: { email: "x@example.com", password: "wrong" }, headers: { "CF-Connecting-IP" => "203.0.113.9" }, as: :json

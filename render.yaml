@@ -26,5 +26,8 @@ services:
         sync: false
       - key: MAIL_FROM # Brevo に登録した送信元のメールアドレス
         sync: false
+      # 運営者のメールアドレス。このアドレスでログインした人だけ、メニューに「利用者数」が出る
+      - key: OWNER_EMAIL
+        sync: false
       - key: ANTHROPIC_API_KEY # AI コーチを使うときだけ入れる（空なら AI コーチは使えないだけ）
         sync: false

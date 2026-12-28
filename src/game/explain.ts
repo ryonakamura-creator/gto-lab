@@ -1,4 +1,4 @@
-import type { Analysis, OptionEv } from './ev';
+import type { Analysis, Draws, OptionEv } from './ev';
 
 /**
  * 「なぜそれが最善なのか」を、中級者向けの日本語で説明する。
@@ -36,11 +36,23 @@ export function drawOdds(outs: number, street: number): number {
   return 0;
 }
 
-function drawName(outs: number): string {
-  if (outs >= 12) return 'フラッシュとストレートの両方のドロー（コンボドロー）';
-  if (outs >= 9) return 'フラッシュドロー';
-  if (outs >= 8) return '両側が開いたストレートドロー';
-  return '内側のストレートドロー（ガットショット）';
+/** ストレートドローの名前。完成する数字が 1 つなら内側、5 つ離れた 2 つ（4 枚が連続している）なら両側。 */
+function straightDrawName(ranks: number[]): string {
+  if (ranks.length === 1) return '内側のストレートドロー（ガットショット）';
+  if (ranks.length > 2) return 'ストレートドロー';
+  const [lo, hi] = [...ranks].sort((x, y) => x - y);
+  // A は 2 の下としても使える（2345 は A と 6 で完成する）
+  return hi - lo === 5 || (hi === 12 && lo === 4) ? '両側が開いたストレートドロー' : '内側が 2 か所のストレートドロー（ダブルガットショット）';
+}
+
+/** 何が完成しそうかの名前。 */
+function drawName({ straightRanks, flush, full }: Draws): string {
+  const names: string[] = [];
+  if (flush && straightRanks.length) names.push('フラッシュとストレートの両方のドロー（コンボドロー）');
+  else if (flush) names.push('フラッシュドロー');
+  else if (straightRanks.length) names.push(straightDrawName(straightRanks));
+  if (full) names.push('フルハウス以上になる可能性');
+  return names.join('と、');
 }
 
 export function explain(a: Analysis): Explanation {
@@ -91,9 +103,11 @@ export function explain(a: Analysis): Explanation {
     }
     points.push(p);
     if (ins.outs >= 4 && ins.street < 3) {
+      // フルハウスは、ターンで別のカードが来るとリバーの枚数が増えるので、2 枚分の式では合わない。次の 1 枚の確率を出す
+      const nextOnly = ins.street === 1 && ins.draws.full > 0;
       points.push([
-        `${drawName(ins.outs)}があり、完成するカード（`, T('outs', 'アウツ'),
-        `）が ${ins.outs} 枚あります。${ins.street === 1 ? 'ターンとリバーの 2 枚で' : 'リバーで'}完成する確率は約 ${pct(drawOdds(ins.outs, ins.street))} です。`,
+        `${drawName(ins.draws)}があり、完成するカード（`, T('outs', 'アウツ'),
+        `）が ${ins.outs} 枚あります。${nextOnly ? '次の 1 枚で' : ins.street === 1 ? 'ターンとリバーの 2 枚で' : 'リバーで'}完成する確率は約 ${pct(nextOnly ? ins.outs / 47 : drawOdds(ins.outs, ins.street))} です。`,
       ]);
     }
   }
@@ -124,7 +138,7 @@ export function explain(a: Analysis): Explanation {
     } else if (a.equity >= a.potOdds) {
       p.push(`勝率 ${pct(a.equity)} が、コールに必要な勝率 ${pct(a.potOdds)}（`, T('potodds', 'ポットオッズ'), '）を上回っているので、降りるより得です。');
     } else if (ins.outs >= 4) {
-      p.push(`勝率 ${pct(a.equity)} は必要な勝率 ${pct(a.potOdds)} に届きませんが、ドローが完成したときに相手からさらにチップを取れる（`, T('implied-odds', 'インプライドオッズ'), '）ので、コールが得になります。');
+      p.push(`勝率 ${pct(a.equity)} は必要な勝率 ${pct(a.potOdds)} に届きませんが、${ins.draws.flush || ins.draws.straightRanks.length ? 'ドローが完成した' : 'フルハウス以上になった'}ときに相手からさらにチップを取れる（`, T('implied-odds', 'インプライドオッズ'), '）ので、コールが得になります。');
     } else if (river) {
       p.push(`勝率 ${pct(a.equity)} は必要な勝率 ${pct(a.potOdds)} に${short <= 0.05 ? '少し' : ''}足りませんが、${k > 1 ? 'このあと別の相手が降りる分を含めると、' : ''}シミュレーションではコールがわずかに得という結果です。`);
     } else {

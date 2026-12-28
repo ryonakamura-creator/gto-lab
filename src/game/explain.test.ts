@@ -6,7 +6,7 @@ import { drawOdds, explain, toPlainText } from './explain';
 import { newHand, type HandState } from './holdem';
 
 const H = (...hs: string[]) => hs.map((h) => parseCards(h) as [Card, Card]);
-const baseInsight: Insight = { street: 1, opponents: 1, outs: 0, inPosition: true, hasInitiative: false, aggressorBehind: false, spr: 10, potBb: 10, preflopTop: 0.3, unopened: false, behind: 0 };
+const baseInsight: Insight = { street: 1, opponents: 1, outs: 0, draws: { straightRanks: [], flush: 0, full: 0 }, inPosition: true, hasInitiative: false, aggressorBehind: false, spr: 10, potBb: 10, preflopTop: 0.3, unopened: false, behind: 0 };
 const analysis = (options: OptionEv[], bestId: string, insight: Partial<Insight>, extra: Partial<Analysis> = {}): Analysis => ({
   options, bestId, equity: 0.5, potOdds: 0, ranges: [], rollouts: 1000, insight: { ...baseInsight, ...insight }, ...extra,
 });
@@ -34,7 +34,7 @@ describe('explain', () => {
         { id: 'call', label: 'コール 3bb', ev: 0.8, stdErr: 0.2 },
         { id: 'raise3x', label: 'レイズ 3倍', ev: -0.5, stdErr: 0.3, foldNow: 0.25, evIfContinued: -2.1 },
       ],
-      'call', { category: 0, aheadNow: 0.25, outs: 9 }, { equity: 0.3, potOdds: 0.33 },
+      'call', { category: 0, aheadNow: 0.25, outs: 9, draws: { straightRanks: [], flush: 9, full: 0 } }, { equity: 0.3, potOdds: 0.33 },
     );
     const e = explain(a);
     const t = text(a);
@@ -87,6 +87,32 @@ describe('insightOf', () => {
     expect(ins.aheadNow!).toBeGreaterThan(0.3); // A ハイでも、ランダムな手にはそこそこ勝っている
     expect(ins.aheadNow!).toBeLessThan(0.7);
     expect(drawOdds(9, 1)).toBeCloseTo(0.35, 2);
+  });
+});
+
+describe('ドローの名前', () => {
+  const uniform = new Float64Array(1326).fill(1);
+  const sentence = (hole: string, board: string) => {
+    const s: HandState = { ...newHand(2, 100, 1, mulberry32(1), H(hole, '2c2d')), street: board.length === 6 ? 1 : 2, board: parseCards(board) };
+    const ins = insightOf(s, 0, new Map([[1, uniform]]));
+    const t = text(analysis([{ id: 'check', label: 'チェック', ev: 1, stdErr: 0.1 }, { id: 'b33', label: 'ベット 33%', ev: 0, stdErr: 0.1, foldNow: 0.3, evIfContinued: 0 }], 'check', ins));
+    return t.split('\n').find((l) => l.includes('アウツ')) ?? '';
+  };
+  it.each([
+    // 利用者から指摘のあった場面。4 枚は 9 と 5 で、ストレートドローではない
+    ['9h5h', '9dJs5c', 'フルハウス以上になる可能性があり、完成するカード（アウツ）が 4 枚あります。次の 1 枚で完成する確率は約 9% です。'],
+    ['7h7d', '7sKcQd', 'フルハウス以上になる可能性があり、完成するカード（アウツ）が 7 枚'],
+    ['Ah9h', 'As9d4h2h', 'フラッシュドローと、フルハウス以上になる可能性があり、完成するカード（アウツ）が 13 枚'],
+    ['9h8d', 'Js7c2h', '内側のストレートドロー（ガットショット）があり、完成するカード（アウツ）が 4 枚'],
+    ['9h8d', 'Ts7c2h', '両側が開いたストレートドローがあり、完成するカード（アウツ）が 8 枚'],
+    ['3h4d', '2s5cKh', '両側が開いたストレートドローがあり、完成するカード（アウツ）が 8 枚'],
+    ['9h7d', 'JsTc8h', ''],
+    ['9h8d', '5s7cJh', '内側が 2 か所のストレートドロー（ダブルガットショット）があり、完成するカード（アウツ）が 8 枚'],
+    ['Ah5h', '3h4hKs', 'フラッシュとストレートの両方のドロー（コンボドロー）があり、完成するカード（アウツ）が 12 枚'],
+    ['AhKd', '5s5c5h', 'フルハウス以上になる可能性があり、完成するカード（アウツ）が 6 枚'],
+  ])('%s / %s', (hole, board, expected) => {
+    const t = sentence(hole, board);
+    if (expected) expect(t).toContain(expected); else expect(t).toBe('');
   });
 });
 

@@ -8,6 +8,7 @@ Rails.application.routes.draw do
     resource :password_reset, path: "password_resets", only: %i[create update]
     resources :hands, only: %i[index create]
     get "stats", to: "stats#show"
+    resources :visits, only: %i[index create]
     resources :reviews, only: %i[index update]
     resources :decisions, only: [] do
       resource :coach, only: :create

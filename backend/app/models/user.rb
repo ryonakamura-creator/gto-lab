@@ -29,5 +29,8 @@ class User < ApplicationRecord
     end
   end
 
-  def as_json(*) = { id:, email:, name: }
+  # 運営者か（利用者数の画面を見られる）。環境変数 OWNER_EMAIL のアドレスで登録した人だけ。
+  def owner? = ENV["OWNER_EMAIL"].present? && email == ENV["OWNER_EMAIL"].strip.downcase
+
+  def as_json(*) = { id:, email:, name:, owner: owner? }
 end
