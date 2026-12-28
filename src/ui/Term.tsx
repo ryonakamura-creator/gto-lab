@@ -21,6 +21,7 @@ export function Term({ id, children }: { id: string; children?: ReactNode }) {
         onMouseLeave={hide}
         onFocus={(e) => { const r = e.currentTarget.getBoundingClientRect(); open(r.left, r.bottom); }}
         onBlur={hide}
+        onClick={hide}
       >
         {children ?? t.word}
       </a>

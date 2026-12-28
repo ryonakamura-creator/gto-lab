@@ -1,5 +1,4 @@
-import { useEffect, useState } from 'react';
-import { CONTACT_URL, REPO_URL } from './links';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { AccountMenu } from './ui/AccountMenu';
 import { AnalysisView } from './ui/AnalysisView';
 import { AuthProvider } from './ui/auth';
@@ -20,7 +19,7 @@ const TABS = [
   { id: 'theory', label: '理論と検証', view: TheoryView },
   { id: 'glossary', label: '用語集', view: GlossaryView },
 ] as const;
-/** タブには出さず、フッターのリンクから開くページ */
+/** タブには出さず、右上のメニューから開くページ */
 const PAGES = [...TABS, { id: 'privacy', label: '個人情報の扱い', view: PrivacyView }] as const;
 type TabId = (typeof PAGES)[number]['id'];
 
@@ -29,12 +28,23 @@ const fromHash = (): TabId => PAGES.find((t) => t.id === location.hash.slice(1).
 
 export function App() {
   const [tab, setTab] = useState<TabId>(fromHash);
+  // 対戦画面は一度開いたら消さずに隠す。用語集などを見て戻っても、同じハンドの続きから遊べる。
+  const [playOpened, setPlayOpened] = useState(tab === 'play');
+  const shownTab = useRef(tab);
+  const playScroll = useRef(0);
   useEffect(() => {
-    const onHash = () => setTab(fromHash());
+    const onHash = () => {
+      const next = fromHash();
+      if (shownTab.current === 'play' && next !== 'play') playScroll.current = window.scrollY;
+      shownTab.current = next;
+      if (next === 'play') setPlayOpened(true);
+      setTab(next);
+    };
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
-  useEffect(() => { if (tab !== 'glossary') window.scrollTo(0, 0); }, [tab]);
+  // 対戦画面は離れたときの位置に戻し、ほかの画面は一番上から見せる（用語を直接開いたときは、GlossaryView が用語の位置へ動かす）
+  useLayoutEffect(() => { if (!location.hash.startsWith('#glossary/')) window.scrollTo(0, tab === 'play' ? playScroll.current : 0); }, [tab]);
   const View = PAGES.find((t) => t.id === tab)!.view;
   return (
     <AuthProvider>
@@ -48,12 +58,12 @@ export function App() {
         </nav>
         <div className="spacer" />
         <AccountMenu />
-        <a className="gh" href={REPO_URL} target="_blank" rel="noreferrer">GitHub ↗</a>
       </header>
-      <main><View /></main>
+      <main>
+        {playOpened && <div hidden={tab !== 'play'}><PlayView /></div>}
+        {tab !== 'play' && <View />}
+      </main>
       <footer className="footer">
-        <a href="#privacy">個人情報の扱い</a>
-        <a href={CONTACT_URL} target="_blank" rel="noreferrer">お問い合わせ ↗</a>
         <span>練習用のアプリです。お金は賭けません。</span>
       </footer>
     </div>

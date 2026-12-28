@@ -37,8 +37,6 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .tabs button[aria-selected='true'] { background: var(--surface-3); color: var(--text-primary); }
 .tabs button:hover { color: var(--text-primary); }
 .spacer { flex: 1; }
-.gh { color: var(--text-secondary); text-decoration: none; font-size: 13px; }
-.gh:hover { color: var(--text-primary); }
 
 .panel { background: var(--surface-1); border: 1px solid var(--border); border-radius: var(--radius); padding: 18px; }
 .panel h2 { font-size: 15px; margin: 0 0 4px; }
@@ -219,13 +217,18 @@ input[type='text']:focus, input[type='number']:focus, select:focus { outline: 2p
 
 /* アカウント・成績分析 */
 .btn.small { padding: 5px 12px; font-size: 13px; }
-.account { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 13px; }
+.account { margin-left: auto; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 13px; }
 .modal-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,0.6); display: grid; place-items: center; z-index: 100; }
 .modal { width: min(420px, 92vw); display: flex; flex-direction: column; gap: 12px; }
 .modal input[type='password'] { background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px; padding: 7px 10px; }
-.link-btn { background: none; border: 0; padding: 4px; color: var(--text-secondary); text-decoration: underline; cursor: pointer; }
+.menu { position: relative; }
+.menu-button { display: flex; align-items: center; gap: 6px; }
+.menu-name { max-width: 12em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.menu-list { position: absolute; right: 0; top: calc(100% + 6px); z-index: 50; min-width: 180px; padding: 4px; display: flex; flex-direction: column; background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: 0 8px 24px rgba(0,0,0,0.4); }
+.menu-list a, .menu-list button { background: none; border: 0; border-radius: 6px; padding: 10px 12px; text-align: left; text-decoration: none; color: var(--text-primary); cursor: pointer; }
+.menu-list a:hover, .menu-list button:hover { background: var(--surface-3); }
+.menu-list .danger { color: var(--critical); }
 .footer { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 32px; padding-top: 14px; border-top: 1px solid var(--border); font-size: 12px; color: var(--text-secondary); }
-.footer a { color: inherit; }
 .prose { max-width: 760px; line-height: 1.8; }
 .prose h3 { margin: 22px 0 4px; }
 .prose p, .prose ul { margin: 4px 0; }
