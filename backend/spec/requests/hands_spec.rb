@@ -25,6 +25,15 @@ RSpec.describe "ハンド API", type: :request do
     expect(user.decisions.order(:street).pluck(:spot_type, :position)).to eq [%w[preflop_vs_open CO], %w[flop_first_multiway CO]]
   end
 
+  it "大きすぎるオールインの印を受け取り、最善から外す" do
+    decision = payload[:hand][:decisions][1]
+    before = decision[:options].max_by { |o| o[:ev] }[:id]
+    decision[:options] += [{ id: "allin", label: "オールイン", ev: 99, stdErr: 0.1, oversized: true }]
+    post "/api/hands", params: payload, headers: auth_headers(user), as: :json
+    expect(response).to have_http_status(:created)
+    expect(user.decisions.find_by(street: 1).best_id).to eq before
+  end
+
   it "判断が不正ならハンドごと保存しない（トランザクション）" do
     payload[:hand][:decisions][1][:chosen_id] = "nonexistent"
     post "/api/hands", params: payload, headers: auth_headers(user), as: :json

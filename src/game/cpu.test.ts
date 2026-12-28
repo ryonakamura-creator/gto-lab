@@ -108,4 +108,22 @@ describe('CPU vs all-in', () => {
     }
     setCpuStyle('standard');
   });
+
+  it('ポットの何十倍のオールインでも、ストレートは降りず、弱い手は降りる', () => {
+    for (const style of ['loose', 'standard'] as const) {
+      setCpuStyle(style);
+      const foldWith = (h: string) => {
+        let s = newHand(2, 200, 0, mulberry32(4), H('KcTh', h));
+        for (const id of ['open25', 'call']) s = applyAction(s, options(s).find((o) => o.id === id)!.action, rng);
+        s = applyAction({ ...s, board: parseCards('8h6d9c') }, { type: 'check' }, rng);
+        s = applyAction(s, options(s).find((o) => o.id === 'allin')!.action, rng);
+        expect(s.toAct).toBe(1);
+        return share({ ...s, board: parseCards('8h6d9c') }, 'fold');
+      };
+      expect(foldWith('Ts7s')).toBeLessThan(0.05);
+      expect(foldWith('8s8d')).toBeLessThan(0.1);
+      expect(foldWith('Ah3c')).toBeGreaterThan(0.95);
+    }
+    setCpuStyle('standard');
+  });
 });

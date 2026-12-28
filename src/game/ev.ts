@@ -2,8 +2,8 @@ import { COMBO_CARDS, NUM_COMBOS, type Card } from '../engine/cards';
 import { categoryOf, evaluate, type Category } from '../engine/evaluator';
 import { COMBO_CLASS, NUM_CLASSES, classOfCards } from '../engine/range';
 import { mulberry32, type Rng } from '../engine/rng';
-import { PREFLOP_TOP, policy, previousAggressor, sample } from './cpu';
-import { BB, applyAction, bbSeat, live, options, pot, positionName, raisesThisStreet, toCall, type HandState } from './holdem';
+import { PREFLOP_TOP, policy, previousAggressor, sample, sizeRatio } from './cpu';
+import { BB, applyAction, bbSeat, live, options, pot, positionName, raisesThisStreet, toCall, type HandState, type Option } from './holdem';
 
 /**
  * プレイヤーの各アクションの EV を、CPU の戦略に対してシミュレーションで求める。
@@ -38,7 +38,23 @@ export interface OptionEv {
   evIfContinued?: number;
   /** ベット・レイズのとき: このアクションで新たに出すチップ（bb）。 */
   putInBb?: number;
+  /** ポットに対して大きすぎるオールイン。押すことはできるが、「最善」には選ばない。 */
+  oversized?: boolean;
 }
+
+/**
+ * コール後のポットの何倍を超えるオールインを「大きすぎる」とみなすか。
+ * CPU は見慣れない大きさのベットへの対応が甘く（強い手しかコールしない）、EV が実戦より高く出る。
+ * そのまま最善にすると「5bb のポットに 200bb のオールイン」のような、人には通じない手をすすめてしまう。
+ */
+const OVERSIZE_RATIO = 2;
+/** プリフロップで相手のレイズに対してなら、これ以下のオールインは大きすぎるとみなさない（スタックが短いときは普通の打ち方なので）。 */
+const SHORT_JAM_BB = 25;
+
+/** ポットに対して大きすぎるオールインか。 */
+export const isOversized = (s: HandState, o: Option): boolean =>
+  o.id === 'allin' && o.action.type === 'raise' && sizeRatio(s, o) > OVERSIZE_RATIO &&
+  !(s.street === 0 && s.currentBet > BB && o.action.to <= SHORT_JAM_BB * BB);
 
 /** 解説を作るための、その場面の特徴。 */
 export interface Insight {
@@ -226,10 +242,12 @@ export function analyze(state: HandState, hero: number, history: CpuDecision[], 
       ev.foldNow = folds[k] / rollouts;
       ev.evIfContinued = folds[k] < rollouts ? contSum[k] / (rollouts - folds[k]) : 0;
       ev.putInBb = (o.action.to - state.committed[hero]) / BB;
+      if (isOversized(state, o)) ev.oversized = true;
     }
     return ev;
   });
-  const best = evs.reduce((a, b) => (b.ev > a.ev ? b : a));
+  // フォールドかチェックは必ずあるので、大きすぎるオールインを除いても空にはならない
+  const best = evs.filter((o) => !o.oversized).reduce((a, b) => (b.ev > a.ev ? b : a));
   const tc = toCall(state, hero);
 
   return {

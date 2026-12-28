@@ -72,7 +72,7 @@ export function toHandDto(s: HandState, decisions: Decision[], stackBb: number, 
       street: d.street, board: formatCards(d.board), hole_cards: formatCards(s.holes[HERO]), hero_button: s.button === HERO,
       pot_bb: d.potBb, to_call_bb: d.toCallBb, players_in_hand: d.playersInHand, position: d.position, raises_before: d.raisesBefore, chosen_id: d.chosenId, chosen_label: d.chosenLabel,
       equity: d.analysis.equity, pot_odds: d.analysis.potOdds,
-      options: d.analysis.options.map((o) => ({ id: o.id, label: o.label, ev: Math.round(o.ev * 1000) / 1000, stdErr: Math.round(o.stdErr * 1000) / 1000 })),
+      options: d.analysis.options.map((o) => ({ id: o.id, label: o.label, ev: Math.round(o.ev * 1000) / 1000, stdErr: Math.round(o.stdErr * 1000) / 1000, ...(o.oversized && { oversized: true }) })),
     })),
   };
 }

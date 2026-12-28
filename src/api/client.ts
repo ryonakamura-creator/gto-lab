@@ -91,7 +91,7 @@ export const resetPassword = (token: string, password: string) => request<{ toke
 export const deleteAccount = (password: string) => request<null>('POST', '/me/deletion', { password });
 export const me = () => request<{ user: User }>('GET', '/me');
 
-export interface OptionEvDto { id: string; label: string; ev: number; stdErr: number }
+export interface OptionEvDto { id: string; label: string; ev: number; stdErr: number; /** 大きすぎるので「最善」の対象にしないオールイン */ oversized?: boolean }
 export interface DecisionDto {
   street: number; board: string; hole_cards: string; hero_button: boolean; pot_bb: number; to_call_bb: number;
   players_in_hand: number; position: string; raises_before: number;
