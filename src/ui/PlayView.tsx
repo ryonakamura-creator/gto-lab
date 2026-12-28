@@ -33,8 +33,8 @@ export function PlayView() {
   const [retry, setRetry] = useState(0);
   const [stats, setStats] = useState<Stats>(loadStats);
   const counted = useRef(0);
-  // スマホでは説明だけで画面が埋まるので、閉じた状態で始める（タップで開ける）。
-  const [guideOpen] = useState(() => window.innerWidth > 640);
+  /** ボードを主役にするため、設定と使い方は閉じておく。初めての人には使い方を見せる（スマホでは画面が埋まるので閉じておく）。 */
+  const [panel, setPanel] = useState<'' | 'settings' | 'guide'>(() => (window.innerWidth > 640 && stats.hands === 0 ? 'guide' : ''));
   const { user, expired } = useAuth();
   const [saveStatus, setSaveStatus] = useState<'' | 'saving' | 'saved' | 'error'>('');
   /** いま画面に出ているハンドの保存内容。送り直すときも同じ内容（同じ client_key）を使う。 */
@@ -124,8 +124,14 @@ export function PlayView() {
 
   return (
     <div className="stack">
-      <details className="guide" open={guideOpen && stats.hands < 2}>
-        <summary>CPU 対戦モードの使い方</summary>
+      <div className="play-bar">
+        <button className="bar-btn" aria-expanded={panel === 'settings'} aria-controls="play-settings" onClick={() => setPanel(panel === 'settings' ? '' : 'settings')}>
+          設定 <span className="bar-now">{players}人・{CPU_STYLES[cpuStyle].label.split('（')[0]}・{stackBb}bb{reveal === 'always' && '・EV 表示'}</span> <span aria-hidden="true">▾</span>
+        </button>
+        <button className="bar-btn" aria-expanded={panel === 'guide'} aria-controls="play-guide" onClick={() => setPanel(panel === 'guide' ? '' : 'guide')}>使い方</button>
+      </div>
+      {panel === 'guide' && (
+        <div className="guide" id="play-guide">
         <ol>
           <li>CPU を相手に 2〜6 人で<Term id="nolimit">ノーリミット</Term>・<Term id="holdem">ホールデム</Term>を打ちます。毎ハンド、全員が選んだ<Term id="stack">スタック</Term>からスタートし、<Term id="button">ボタン</Term>は時計回りに回ります。</li>
           <li>あなたの番になると、コンピュータが<b>各アクションの <Term id="ev">EV</Term></b> を計算します（CPU の行動から<Term id="estimated-range">相手のレンジを推定</Term>し、数千回シミュレーション）。</li>
@@ -135,9 +141,10 @@ export function PlayView() {
           <li><b>CPU のタイプ</b>は 2 つ。「よく参加する（練習向け）」は参加する手が広く降りにくいので、ターン・リバーまで進む場面をたくさん練習できます。「リアル（よく降りる）」は強いプレイヤーに近く、プリフロップで降りることが多くなります。</li>
         </ol>
         <p>EV は「このアクションのあと、チップが平均でどれだけ増減するか」です。フォールドは常に 0bb なので、<b>プラスなら降りるより得、マイナスなら降りた方がまし</b>という意味になります。</p>
-      </details>
-
-      <div className="controls play-controls">
+        </div>
+      )}
+      {panel === 'settings' && (
+      <div className="panel controls play-controls" id="play-settings">
         <div className="field">
           <label htmlFor="players">人数</label>
           <select id="players" value={players} onChange={(e) => { const v = Number(e.target.value); setPlayers(v); nextHand(stackBb, v); }}>
@@ -170,6 +177,7 @@ export function PlayView() {
           </div>
         </div>
       </div>
+      )}
 
       <div className="play-grid">
         <div className="stack">
@@ -225,7 +233,7 @@ export function PlayView() {
               </p>
               <Review decisions={game.decisions} />
               <div className="row" style={{ marginTop: 12 }}>
-                <button className="btn" onClick={() => nextHand()}>次のハンド</button>
+                <button className="btn" onClick={() => { setPanel(''); nextHand(); }}>次のハンド</button>
                 <button className="btn secondary" onClick={() => setStats({ hands: 0, netBb: 0, decisions: 0, evLoss: 0, best: 0 })}>成績をリセット</button>
                 {!user && expired && saveStatus === 'error' && <span className="save-status">このハンドはまだ保存していません。ログインし直すと、もう一度保存できます。</span>}
                 {user && saveStatus && (
