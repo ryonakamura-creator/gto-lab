@@ -51,7 +51,7 @@ export function App() {
     <AuthProvider>
     <div className="app">
       <header className="topbar">
-        <div className="brand"><h1>♠ GTO Lab</h1><span>Poker Nash Solver</span></div>
+        <div className="brand"><h1>♠ GTO Lab</h1><span>ポーカー練習アプリ</span></div>
         <nav className="tabs" role="tablist">
           {TABS.map((t) => (
             <button key={t.id} role="tab" aria-selected={tab === t.id} onClick={() => { location.hash = t.id; }}>{t.label}</button>

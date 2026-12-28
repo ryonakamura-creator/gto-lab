@@ -1,0 +1,25 @@
+/* 検索から来た人向けの解説ページ（guide/）の見た目。色や部品はアプリと共通。 */
+@import './styles.css';
+
+.guide-page { max-width: 720px; margin: 0 auto; padding: 0 16px 48px; font-size: 16px; line-height: 1.8; }
+.guide-page a { color: #6db0f5; }
+.guide-top { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 16px 0; border-bottom: 1px solid var(--border); font-size: 14px; }
+.guide-page .guide-brand { color: var(--text-primary); text-decoration: none; font-weight: 700; font-size: 18px; }
+.guide-page h1 { font-size: 26px; line-height: 1.4; margin: 28px 0 16px; }
+.guide-page h2 { font-size: 20px; line-height: 1.5; margin: 36px 0 10px; }
+.guide-page p { margin: 0 0 14px; }
+.guide-page main ul, .guide-page main ol { padding-left: 1.4em; margin: 0 0 14px; }
+.guide-page main li { margin: 4px 0; }
+.guide-page .answer, .guide-page .formula { background: var(--surface-1); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 16px; }
+.guide-page .formula { text-align: center; font-weight: 600; }
+.guide-page table { width: 100%; border-collapse: collapse; margin: 0 0 14px; font-variant-numeric: tabular-nums; }
+.guide-page th, .guide-page td { padding: 8px 6px; border-bottom: 1px solid var(--border); text-align: right; }
+.guide-page th:first-child, .guide-page td:first-child { text-align: left; }
+.guide-page thead th { color: var(--text-secondary); font-size: 13px; font-weight: 600; }
+.guide-page tbody th { font-weight: 400; }
+.guide-page .try { background: var(--surface-1); border: 1px solid var(--border); border-radius: var(--radius); padding: 18px; margin: 36px 0 0; }
+.guide-page .try h2 { margin-top: 0; }
+.guide-page .try .btn { display: inline-block; color: #fff; background: #1f6fc4; text-decoration: none; }
+.guide-more ul { list-style: none; display: flex; flex-wrap: wrap; gap: 4px 18px; padding: 0; margin: 0; }
+.guide-more li a { display: inline-block; padding: 6px 0; }
+.guide-foot { margin-top: 32px; padding-top: 16px; border-top: 1px solid var(--border); color: var(--text-secondary); font-size: 13px; }

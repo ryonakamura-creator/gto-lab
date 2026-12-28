@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { GUIDES } from '../guides';
 import { CATEGORIES, TERMS, type Category } from './glossary';
 
 const targetFromHash = () => location.hash.split('/')[1] ?? '';
@@ -28,6 +29,7 @@ export function GlossaryView() {
       <section className="panel">
         <h2>用語集</h2>
         <p className="sub">ポーカーと GTO の用語をやさしく解説します。各画面の点線の下線がついた言葉にカーソルを当てても意味が出ます。</p>
+        <p className="sub">くわしい解説：{GUIDES.map((g, i) => <span key={g.slug}>{i > 0 && ' / '}<a href={`./guide/${g.slug}/`}>{g.label}</a></span>)}</p>
         <div className="glossary-tools">
           <input type="text" placeholder="用語を検索（例: レンジ、EV）" value={q} onChange={(e) => setQ(e.target.value)} aria-label="用語を検索" />
         </div>

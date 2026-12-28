@@ -4,6 +4,7 @@ import type { EquityResult } from '../engine/equity';
 import { parseRange, rangeCombos } from '../engine/range';
 import type { SerializablePlayer } from '../workers/protocol';
 import { solver } from '../workers/client';
+import { parseEquityHash } from './equityLink';
 import { PlayingCard } from './PlayingCard';
 import { Term } from './Term';
 
@@ -30,8 +31,10 @@ function parsePlayer(text: string): { player: SerializablePlayer; desc: string }
 }
 
 export function EquityView() {
-  const [inputs, setInputs] = useState(['AhKh', 'QQ+, AKs, AKo']);
-  const [board, setBoard] = useState('');
+  // 解説ページのリンクから来たときは、その場面を入力した状態で始める
+  const [linked] = useState(() => parseEquityHash(location.hash));
+  const [inputs, setInputs] = useState(linked?.players ?? ['AhKh', 'QQ+, AKs, AKo']);
+  const [board, setBoard] = useState(linked?.board ?? '');
   const [result, setResult] = useState<EquityResult | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');

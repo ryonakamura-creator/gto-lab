@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="ja">
+  <head>
+    <!--guide:head-->
+  </head>
+  <body>
+    <div class="guide-page">
+    <!--guide:header-->
+    <main>
+      <h1>ハンドレンジとは？読み方・書き方と相手の手の絞り方</h1>
+      <p class="answer"><b>ハンドレンジは、ある行動をとる人が持っていそうな手札の範囲です。</b>相手の手を 1 つに当てようとせず、「このあたりの手のどれか」と幅で考えます。</p>
+
+      <h2>書き方</h2>
+      <ul>
+        <li><b>AKs</b>：A と K で、マークが同じ（s は suited）</li>
+        <li><b>AKo</b>：A と K で、マークが違う（o は offsuit）</li>
+        <li><b>TT+</b>：TT 以上のペア（TT・JJ・QQ・KK・AA）</li>
+        <li><b>ATs+</b>：A と T 以上で同じマーク（ATs・AJs・AQs・AKs）</li>
+        <li><b>A5s-A2s</b>：A5s から A2s まで</li>
+      </ul>
+
+      <h2>何通りあるかで考える</h2>
+      <p>2 枚の手札は全部で 1,326 通りです。同じ「1 種類の手」でも、通り数は違います。</p>
+      <ul>
+        <li>ペア（AA など）：6 通り</li>
+        <li>同じマーク（AKs など）：4 通り</li>
+        <li>違うマーク（AKo など）：12 通り</li>
+      </ul>
+      <table data-check="range">
+        <thead><tr><th scope="col">レンジ</th><th scope="col">通り数</th><th scope="col">全体の割合</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">QQ+</th><td>18</td><td>1.4%</td></tr>
+          <tr><th scope="row">QQ+, AKs, AKo</th><td>34</td><td>2.6%</td></tr>
+          <tr><th scope="row">77+, ATs+, KQs, AJo+</th><td>104</td><td>7.8%</td></tr>
+          <tr><th scope="row">22+, A2s+, KTs+, QTs+, JTs, ATo+, KJo+</th><td>222</td><td>16.7%</td></tr>
+        </tbody>
+      </table>
+      <p>AK は合わせて 16 通りあり、AA と KK を足した 12 通りより多くなります。「大きくレイズされたから AA だ」と決めつけなくてよい理由の 1 つです。</p>
+
+      <h2>相手の手の絞り方</h2>
+      <ol>
+        <li><b>座っている位置から始める。</b>先に行動する人は強い手にしぼり、最後に行動できる人は広い手で参加しやすくなります。</li>
+        <li><b>行動のたびに減らす。</b>「この手なら、ここでこうするか？」と考え、しない手を外します。</li>
+        <li><b>自分とボードのカードを引く。</b>自分が A を 1 枚持っていれば、相手の AA は 6 通りから 3 通りに減ります。</li>
+      </ol>
+
+      <h2>レンジが変わると答えも変わる</h2>
+      <p>自分が JJ で、相手がオールインしたとします。</p>
+      <ul>
+        <li>相手が QQ+ と AK だけ：自分の勝率は約 36%</li>
+        <li>相手が 77+, ATs+, KQs, AJo+：自分の勝率は約 57%</li>
+      </ul>
+      <p>自分の手は同じでも、相手をどう見るかで正しい判断が変わります。勝率が出たら、<a href="../pot-odds/">ポットオッズ</a>と比べて決めます。</p>
+
+      <section class="try">
+        <h2>レンジを入れて勝率を計算する</h2>
+        <p>JJ が 77+, ATs+, KQs, AJo+ と当たる場面を入力してあります。相手のレンジを変えて、勝率の動きを見てみてください。</p>
+        <a class="btn" href="../../#equity/p=JsJh&amp;p=77%2B%2C%20ATs%2B%2C%20KQs%2C%20AJo%2B">計算機で試す</a>
+      </section>
+    </main>
+    <!--guide:footer-->
+    </div>
+  </body>
+</html>
