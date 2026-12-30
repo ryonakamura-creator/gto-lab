@@ -112,5 +112,5 @@ export function evaluate(cards: ArrayLike<Card>, n = cards.length): number {
   return (Category.HighCard << 20) | topKickers(rankMask, 5);
 }
 
-export const categoryOf = (score: number): Category => (score >> 20) as Category;
+export const categoryOf = (score: number): Category => score >> 20;
 export const describe = (score: number): string => CATEGORY_NAMES[categoryOf(score)];

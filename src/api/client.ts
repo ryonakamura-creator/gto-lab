@@ -32,7 +32,7 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
     },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
-  const data = res.status === 204 ? null : await res.json().catch(() => null);
+  const data = res.status === 204 ? null : await res.json().catch(() => null) as unknown;
   // ログイン自体の 401 は「パスワード違い」なので除く。返事を待つ間にログインし直していたら、新しいトークンは消さない
   if (res.status === 401 && token && path !== '/login' && getToken() === token) {
     setToken(null);
@@ -54,7 +54,7 @@ async function checkHealth(timeoutMs: number): Promise<Health | null> {
   try {
     const res = await fetch(`${BASE}/api/health`, { signal: ctrl.signal });
     if (!res.ok || !res.headers.get('content-type')?.includes('json')) return null;
-    return await res.json();
+    return await res.json() as Health;
   } catch {
     return null;
   } finally {

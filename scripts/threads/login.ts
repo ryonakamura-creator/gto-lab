@@ -34,6 +34,7 @@ export async function longLivedToken(appId: string, secret: string, code: string
       return { token: json.access_token, expires: json.expires_in ?? 0 };
     } catch (e) {
       const why = hidden.reduce((s, h) => s.replaceAll(h, '***').replaceAll(encodeURIComponent(h), '***'), e instanceof Error ? e.message : String(e));
+      // eslint-disable-next-line preserve-caught-error -- 元のエラーには鍵が入っていることがあるので、cause には付けない
       throw new Error(`${what}に失敗しました: ${why}`);
     }
   };

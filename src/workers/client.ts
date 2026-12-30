@@ -44,7 +44,7 @@ class SolverClient {
   private call<T>(req: DistributiveOmit<WorkerRequest, 'id'>, onProgress?: Pending['onProgress']): Promise<T> {
     const id = this.nextId++;
     return new Promise<T>((resolve, reject) => {
-      this.pending.set(id, { resolve: resolve as Pending['resolve'], reject, onProgress });
+      this.pending.set(id, { resolve, reject, onProgress });
       this.worker ??= this.start();
       this.worker.postMessage({ ...req, id });
     });

@@ -223,7 +223,8 @@ export function policy(s: HandState, opts: Option[], hole: readonly [Card, Card]
   const stackLeft = s.stacks[p];
   const perOpp = (x: number) => Math.min(0.99, Math.max(0, x)) ** (1 / k);
 
-  let pFold = 0, pPassive = 0, pAggr = 0;
+  let pFold = 0, pAggr = 0;
+  let pPassive: number;
   let target = 0.5; // 好むベットサイズ（ポット比）
 
   if (s.street === 0 && tc > 0) {

@@ -26,7 +26,7 @@ export function planNext(posts: Post[], published: Published[], now: Date): Plan
   if (done.some((d) => d && dayOf(new Date(d.timestamp)) === today)) return { kind: 'skip', reason: '今日はもう投稿しています' };
   const i = done.findIndex((d) => !d);
   if (i < 0) return { kind: 'skip', reason: '用意した投稿は、全部出し終わりました' };
-  const post = posts[i]!;
+  const post = posts[i];
   if (!post.quotes) return { kind: 'post', post };
   const quoted = find(published, post.quotes);
   if (!quoted) return { kind: 'skip', reason: `引用する投稿（${post.quotes}）が見つかりません` };

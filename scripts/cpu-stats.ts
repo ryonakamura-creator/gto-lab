@@ -22,7 +22,7 @@ const rng = mulberry32(7);
 if (process.env.STYLE) setCpuStyle(process.env.STYLE as CpuStyle);
 if (process.env.TUNE) Object.assign(TUNE, JSON.parse(process.env.TUNE));
 
-const vpip = new Array(n).fill(0), pfr = new Array(n).fill(0), profit = new Array(n).fill(0);
+const vpip = new Array<number>(n).fill(0), pfr = new Array<number>(n).fill(0), profit = new Array<number>(n).fill(0);
 let facingOpen = 0, foldOpen = 0;
 const buckets = ['〜40%', '40〜80%', '80%〜'];
 const faced = [[0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]], folded = [[0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]];

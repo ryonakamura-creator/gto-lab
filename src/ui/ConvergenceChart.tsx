@@ -37,7 +37,7 @@ export function ConvergenceChart({ data, yLabel, fmt = (v) => v.toPrecision(2) }
         aria-label={`${yLabel} by iteration, log scale`}
         onMouseLeave={() => setHover(null)}
         onMouseMove={(e) => {
-          const r = (e.currentTarget as SVGSVGElement).getBoundingClientRect();
+          const r = e.currentTarget.getBoundingClientRect();
           const px = ((e.clientX - r.left) / r.width) * W;
           let best = 0;
           pts.forEach(([a], i) => { if (Math.abs(geo.x(a) - px) < Math.abs(geo.x(pts[best][0]) - px)) best = i; });

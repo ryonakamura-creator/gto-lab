@@ -35,7 +35,7 @@ export interface Stats { hands: number; netBb: number; decisions: number; evLoss
 
 export const STATS_KEY = 'gto-lab:play-stats';
 export const loadStats = (): Stats => {
-  try { return { hands: 0, netBb: 0, decisions: 0, evLoss: 0, best: 0, ...JSON.parse(localStorage.getItem(STATS_KEY) ?? '{}') }; }
+  try { return { hands: 0, netBb: 0, decisions: 0, evLoss: 0, best: 0, ...(JSON.parse(localStorage.getItem(STATS_KEY) ?? '{}') as Partial<Stats>) }; }
   catch { return { hands: 0, netBb: 0, decisions: 0, evLoss: 0, best: 0 }; }
 };
 

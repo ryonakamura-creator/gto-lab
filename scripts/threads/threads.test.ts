@@ -22,10 +22,10 @@ describe('投稿の中身', () => {
     expect(planNext([PINNED], [{ id: 'p', text: PINNED.text, timestamp: at('2026-12-30T12:00:00').toISOString() }], now).kind).toBe('skip');
   });
   it('間違いを見つける', () => {
-    const p = POSTS[0]!;
+    const p = POSTS[0];
     expect(problemsOf([p, p])).toHaveLength(1);
     expect(problemsOf([{ ...p, text: `${p.marker}${'あ'.repeat(500)}` }])[0]).toContain('長すぎます');
-    expect(problemsOf([POSTS[1]!])[0]).toContain('引用する投稿');
+    expect(problemsOf([POSTS[1]])[0]).toContain('引用する投稿');
   });
   it('絵文字はバイト数で数える', () => expect(lengthOf('あ😀')).toBe(5));
 });
@@ -36,7 +36,7 @@ describe('次に出すもの', () => {
   it('関係のない投稿があっても、順番は変わらない', () =>
     expect(planNext(POSTS, [{ id: 'x', text: 'こんにちは', timestamp: now.toISOString() }, { id: 'y', timestamp: now.toISOString() }], now)).toMatchObject({ post: POSTS[0] }));
   it('文の終わりを変えて手で投稿しても、出したと数える', () =>
-    expect(planNext(POSTS, [{ ...out(1)[0]!, text: `${POSTS[0]!.text}\n\n#ポーカー` }], now)).toMatchObject({ post: POSTS[1] }));
+    expect(planNext(POSTS, [{ ...out(1)[0], text: `${POSTS[0].text}\n\n#ポーカー` }], now)).toMatchObject({ post: POSTS[1] }));
   it('同じ日には 2 件出さない（日付は日本時間）', () => {
     expect(planNext(POSTS, out(1), at('2027-01-01T23:59:00')).kind).toBe('skip');
     expect(planNext(POSTS, out(1), at('2027-01-02T00:01:00')).kind).toBe('post');
@@ -71,7 +71,7 @@ describe('動かす', () => {
     const t = setup({ live: true });
     await t.go();
     expect(t.threads.publish).toHaveBeenCalledOnce();
-    expect(t.threads.publish).toHaveBeenCalledWith('1', expect.objectContaining({ text: POSTS[1]!.text, images: [{ url: 'https://example.test/social/a1.png', alt: POSTS[1]!.alt }], quoteId: 'id0' }));
+    expect(t.threads.publish).toHaveBeenCalledWith('1', expect.objectContaining({ text: POSTS[1].text, images: [{ url: 'https://example.test/social/a1.png', alt: POSTS[1].alt }], quoteId: 'id0' }));
   });
   it.each(['someone', ''])('アカウント名が違う・未設定（%s）なら止める', async (username) => {
     const t = setup({ live: true, username });
@@ -92,7 +92,7 @@ describe('動かす', () => {
 
 describe('Threads との通信', () => {
   const api = (...replies: [number, unknown][]) => {
-    const f = vi.fn(async (_url: string, _init: RequestInit) => {
+    const f = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(async () => {
       const [status, body] = replies.shift()!;
       return new Response(JSON.stringify(body), { status });
     });
@@ -105,20 +105,20 @@ describe('Threads との通信', () => {
   it('一覧は最後のページまで読む', async () => {
     const f = api([200, { data: [{ id: 'a' }], paging: { cursors: { after: 'c1' } } }], [200, { data: [{ id: 'b' }], paging: { cursors: { after: 'c2' } } }], [200, { data: [] }]);
     expect((await client().published()).map((p) => p.id)).toEqual(['a', 'b']);
-    expect(f.mock.calls[1]![0]).toContain('after=c1');
+    expect(f.mock.calls[1][0]).toContain('after=c1');
   });
   it('画像の準備ができてから公開する', async () => {
     const f = api([200, { id: 'box' }], [200, { status: 'IN_PROGRESS' }], [200, { status: 'FINISHED' }], [200, { id: 'done' }]);
     expect(await client().publish('1', post)).toBe('done');
     const sent = f.mock.calls.map(([u, i]) => [i.method, new URL(u).pathname]);
     expect(sent).toEqual([['POST', '/v1.0/1/threads'], ['GET', '/v1.0/box'], ['GET', '/v1.0/box'], ['POST', '/v1.0/1/threads_publish']]);
-    expect(Object.fromEntries(f.mock.calls[0]![1].body as URLSearchParams)).toMatchObject({ media_type: 'IMAGE', quote_post_id: '9', topic_tag: 'ポーカー' });
+    expect(Object.fromEntries(f.mock.calls[0][1].body as URLSearchParams)).toMatchObject({ media_type: 'IMAGE', quote_post_id: '9', topic_tag: 'ポーカー' });
   });
   it('画像が 2 枚以上なら、1 枚ずつ用意してからまとめる', async () => {
     const ok: [number, unknown] = [200, { status: 'FINISHED' }];
     const f = api([200, { id: 'c1' }], [200, { id: 'c2' }], ok, ok, [200, { id: 'box' }], ok, [200, { id: 'done' }]);
     expect(await client().publish('1', { ...post, images: [...post.images, { url: 'https://example.test/b.png', alt: '2 枚目' }], quoteId: undefined })).toBe('done');
-    const body = (n: number) => Object.fromEntries(f.mock.calls[n]![1].body as URLSearchParams);
+    const body = (n: number) => Object.fromEntries(f.mock.calls[n][1].body as URLSearchParams);
     expect(body(1)).toEqual({ media_type: 'IMAGE', image_url: 'https://example.test/b.png', alt_text: '2 枚目', is_carousel_item: 'true', access_token: 'secret/key' });
     expect(body(4)).toEqual({ media_type: 'CAROUSEL', children: 'c1,c2', text: '文', topic_tag: 'ポーカー', access_token: 'secret/key' });
     expect(body(6)).toMatchObject({ creation_id: 'box' });
