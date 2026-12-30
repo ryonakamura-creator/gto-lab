@@ -12,7 +12,8 @@
     "test:watch": "vitest",
     "typecheck": "tsc -b --noEmit",
     "gen:equity": "tsx scripts/gen-preflop-equity.ts",
-    "bench": "tsx scripts/bench.ts"
+    "bench": "tsx scripts/bench.ts",
+    "threads": "tsx scripts/threads/index.ts"
   },
   "dependencies": {
     "react": "^18.3.1",
