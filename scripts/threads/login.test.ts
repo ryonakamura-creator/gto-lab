@@ -23,16 +23,16 @@ describe('許可の URL', () => {
 
 describe('鍵の交換', () => {
   it('短い鍵を受け取り、60 日の鍵に替える', async () => {
-    const fetch = vi.fn().mockResolvedValueOnce(reply({ access_token: 'short' })).mockResolvedValueOnce(reply({ access_token: 'long', expires_in: 5183944 }));
+    const fetch = vi.fn<(url: string, init: { method: string; body: URLSearchParams }) => Promise<Response>>().mockResolvedValueOnce(reply({ access_token: 'short' })).mockResolvedValueOnce(reply({ access_token: 'long', expires_in: 5183944 }));
     vi.stubGlobal('fetch', fetch);
     expect(await longLivedToken('123', 'sec', 'abc')).toEqual({ token: 'long', days: 59 });
     const [first, second] = fetch.mock.calls;
-    expect(first![0]).toBe('https://graph.threads.com/oauth/access_token');
-    expect(first![1].method).toBe('POST');
-    expect(Object.fromEntries(first![1].body)).toEqual({
+    expect(first[0]).toBe('https://graph.threads.com/oauth/access_token');
+    expect(first[1].method).toBe('POST');
+    expect(Object.fromEntries(first[1].body)).toEqual({
       client_id: '123', client_secret: 'sec', code: 'abc', grant_type: 'authorization_code', redirect_uri: REDIRECT,
     });
-    expect(second![0]).toBe('https://graph.threads.com/access_token?grant_type=th_exchange_token&client_secret=sec&access_token=short');
+    expect(second[0]).toBe('https://graph.threads.com/access_token?grant_type=th_exchange_token&client_secret=sec&access_token=short');
   });
   it('失敗しても、秘密の値を出さない', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(reply({ access_token: 'SHORT' })).mockResolvedValueOnce(reply({ error_message: 'bad SECRET SHORT CODE' }, 400)));

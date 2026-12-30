@@ -105,7 +105,7 @@ flowchart LR
 
 ## 正しさの検証（テスト）
 
-フロントエンドは `npm test` で 160 個、バックエンドは RSpec で 89 個のテストが走り、GitHub Actions で毎回実行しています（ゲームエンジン・CPU・EV 計算、用語集のリンク切れ検出を含む）。数値の「それっぽさ」ではなく、**理論値・既知の厳密値との一致**を確認しています。
+フロントエンドは `npm test` で 177 個、バックエンドは RSpec で 89 個のテストが走り、GitHub Actions で毎回実行しています（ゲームエンジン・CPU・EV 計算、用語集のリンク切れ検出を含む）。数値の「それっぽさ」ではなく、**理論値・既知の厳密値との一致**を確認しています。
 
 | 対象 | 検証内容 |
 |---|---|
@@ -113,6 +113,10 @@ flowchart LR
 | エクイティ | AsAh vs KsKh の全列挙（1,712,304 ボード）が **82.64%**、モンテカルロが厳密値の 4σ 以内 |
 | CFR | Kuhn ポーカーのゲーム値が解析解 **−1/18** に一致し、戦略が既知の均衡族（α ∈ [0, 1/3]）に収まる |
 | Push/Fold | 10bb の均衡が既知のチャートと一致、exploitability < 0.05 mbb/hand、スタックが深いほどレンジが狭まる |
+
+画面も、React Testing Library で実際の操作に近い形でテストしています（17 個）。ログイン、CPU 対戦を 1 ハンド最後まで打つ流れ、保存に失敗したときの送り直し、復習の答え合わせ、照合に通らなかった AI の解説を見せないことなどです。サーバーの代わりに決めた返事を返すので、本物のブラウザとサーバーをつないだ E2E テストではありません。
+
+書き方の間違いは ESLint（`npm run lint`）で調べます。型の情報も使い、`await` の付け忘れや、React のフックの使い方の間違いを CI で止めます。
 
 ## 既知の制約とトレードオフ
 
@@ -165,6 +169,7 @@ backend/             # Ruby on Rails 8（API モード）
 npm install
 npm run dev        # http://localhost:5173
 npm test           # テスト
+npm run lint       # 書き方のチェック（ESLint）
 npm run build      # 本番ビルド（dist/）
 npm run bench      # 役判定のベンチマーク
 npm run gen:equity # エクイティ行列の再生成（数分）
@@ -205,12 +210,12 @@ docker compose exec api bin/rails coach:eval   # AI コーチの精度を測る�
 このアプリは、AI（Claude Code）と一緒に作っています。
 
 - **分担**: 何を作るか、いつ公開するかは作者が決め、コードとテストの多くは AI が書いています。AI と作ったコミットには `Co-Authored-By: Claude` を付けています。
-- **確認**: AI が書いたコードも、テスト・型チェック・機密情報の検査を CI で通してから `main` に取り込みます。計算は、上の「正しさの検証」のとおり、理論値や既知の厳密値と照合します。
+- **確認**: AI が書いたコードも、テスト・型チェック・ESLint・機密情報の検査を CI で通してから `main` に取り込みます。計算は、上の「正しさの検証」のとおり、理論値や既知の厳密値と照合します。
 - **機密情報**: API キーなどはリポジトリに置かず、環境変数か GitHub の Secrets で渡します。
 
 ## 技術スタック
 
-- **フロントエンド**: TypeScript (strict) / React 18 / Vite / Vitest / Web Workers
+- **フロントエンド**: TypeScript (strict) / React 18 / Vite / Vitest / React Testing Library / ESLint / Web Workers
 - **バックエンド**: Ruby 3.3 / Ruby on Rails 8（API モード）/ PostgreSQL 16 / RSpec / FactoryBot / Claude API（anthropic gem）
 - **インフラ**: Docker Compose / GitHub Codespaces / GitHub Actions（フロント・バックエンドの CI と GitHub Pages への自動デプロイ）/ Render（Rails API）/ Neon（PostgreSQL）
 

@@ -73,7 +73,7 @@ describe('CPU plays like a regular (initiative)', () => {
     let s = newHand(2, 100, 0, mulberry32(4), H('9c8c', 'Qh7d'));
     s = applyAction(s, options(s).find((o) => o.id === 'open25')!.action, rng);
     s = applyAction(s, { type: 'call' }, rng);
-    return { ...s, board: parseCards('Qd7s2c') } as HandState;
+    return { ...s, board: parseCards('Qd7s2c') };
   };
 
   it('rarely donk bets into the preflop raiser, even with a strong hand', () => {

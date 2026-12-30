@@ -21,7 +21,7 @@ const gh = (args: string[], input?: string) =>
 let muted = false;
 const rl = createInterface({
   input: process.stdin, terminal: true,
-  output: new Writable({ write(chunk, _enc, done) { if (!muted) process.stdout.write(chunk); done(); } }),
+  output: new Writable({ write(chunk: Buffer, _enc, done) { if (!muted) process.stdout.write(chunk); done(); } }),
 });
 rl.on('SIGINT', () => { console.log('\n中止しました。何も登録していません。'); process.exit(1); });
 

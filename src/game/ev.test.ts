@@ -128,7 +128,7 @@ describe('analyze: 「最善」が不自然にならない', () => {
   it('コールの損は、コール額を大きく超えない（あとで降りられるため）', () => {
     const g = threeBet('TsTh');
     g.go((_, t) => t === 'call');
-    g.state = { ...g.state, board: parseCards('9d3dAh') as Card[] };
+    g.state = { ...g.state, board: parseCards('9d3dAh') };
     g.go((_, t) => t === 'check');
     g.go((id) => id === 'b66');
     const call = evOf(analyze(g.state, 0, g.hist, 800, 1), 'call');

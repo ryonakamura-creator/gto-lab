@@ -32,7 +32,7 @@ export class Threads {
   async publish(userId: string, p: { text: string; images: { url: string; alt: string }[]; topic: string; quoteId?: string }): Promise<string> {
     const create = async (params: Record<string, string>) => (await this.call<{ id: string }>('POST', `/${userId}/threads`, params)).id;
     const items = p.images.map((i) => ({ media_type: 'IMAGE', image_url: i.url, alt_text: i.alt }));
-    let media: Record<string, string> = items[0]!;
+    let media: Record<string, string> = items[0];
     if (items.length > 1) {
       const children: string[] = [];
       for (const i of items) children.push(await create({ ...i, is_carousel_item: 'true' }));
@@ -64,6 +64,7 @@ export class Threads {
       return JSON.parse(body) as T;
     } catch (e) {
       const why = (e instanceof Error ? e.message : String(e)).replaceAll(this.token, '***').replaceAll(encodeURIComponent(this.token), '***');
+      // eslint-disable-next-line preserve-caught-error -- 元のエラーには鍵が入っていることがあるので、cause には付けない
       throw new Error(`Threads への ${method} ${path} が失敗しました: ${why}`);
     }
   }

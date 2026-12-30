@@ -100,8 +100,8 @@ export function newHand(n: number, stackBb: number, button: number, rng: Rng, ho
   const stack = Math.round(stackBb * BB);
   const s: HandState = {
     n, holes: h, board: [],
-    stacks: Array(n).fill(stack), committed: Array(n).fill(0), invested: Array(n).fill(0),
-    folded: Array(n).fill(false), acted: Array(n).fill(false),
+    stacks: Array<number>(n).fill(stack), committed: Array<number>(n).fill(0), invested: Array<number>(n).fill(0),
+    folded: Array<boolean>(n).fill(false), acted: Array<boolean>(n).fill(false),
     button, street: 0, toAct: 0, currentBet: BB, lastRaise: BB, done: false, log: [],
   };
   post(s, sbSeat(s), Math.min(SB, stack));
