@@ -6,7 +6,13 @@
 
 ポーカーの GTO（ゲーム理論最適）戦略を、**外部ライブラリなしでゼロから実装した** CFR ソルバーで計算し、学習できる Web アプリです。
 役判定エンジン・エクイティ計算・ナッシュ均衡ソルバー・トレーナーをすべて TypeScript で書き、正しさを数学的に検証できる形でテストしています。
-バックエンドは **Ruby on Rails（API モード）+ PostgreSQL** で、ログインしたユーザーの全ハンドを保存し、苦手な場面の分析と復習問題を提供します。復習では、計算結果と数字を照合した **AI コーチ（Claude）** の解説も読めます。
+バックエンドは **Ruby on Rails（API モード）+ PostgreSQL** で、ログインしたユーザーの全ハンドを保存し、苦手な場面の分析と復習問題を提供します。復習では、計算結果と数字を照合した **AI コーチ（Claude）** の解説も読めます（公開デモではオフ）。
+
+**工夫した点**
+
+1. **計算の正しさを、答えの分かっている問題で確かめる**: 役判定は 5 枚の全 2,598,960 通り、ソルバーは解析解のある Kuhn ポーカーと照合しています（[正しさの検証](#正しさの検証テスト)）。
+2. **利用者の指摘から、原因を調べて直す**: 「最善が約 200bb のオールインと出る」という指摘を受けて同じ場面を再現し、CPU が大きなベットに降りすぎていたことを突き止めました。CPU と採点の基準を直し、その場面をテストに加えています（[PR 25](https://github.com/ryonakamura-creator/gto-lab/pull/25)）。
+3. **AI の答えをそのまま信じない**: AI コーチの解説に出る数字を計算結果と照合し、合わなければ本文を表示しません（[check.rb](backend/app/services/coach/check.rb)）。テストは偽の応答で行っていて、本物の API での精度はまだ測っていません。
 
 | CPU 対戦（5 人・各アクションの EV と相手ごとの推定レンジ） | 成績分析（苦手な場面を損失の大きい順に） |
 |---|---|
@@ -73,7 +79,7 @@ flowchart LR
 - **データ設計**: `users` → `hand_records` → `decisions`。1 ハンドと全判断を 1 トランザクションで保存し、1 つでも不正なら丸ごと保存しない。送られてくるのは「各アクションの EV の一覧」と「選んだアクション」だけで、最善手・損失・場面の種類・評価はそこから**サーバー側で導出**して保存する（[decision.rb](backend/app/models/decision.rb)）。シミュレーション自体はサーバーでは行わない（制約は下の「既知の制約」を参照）。
 - **集計は DB 側で**: 苦手な場面の集計は `GROUP BY` と集計関数で PostgreSQL に任せる（[stats_query.rb](backend/app/services/stats_query.rb)）。よく使う検索には複合インデックスと、復習の対象になる「ミス」だけに絞った**部分インデックス**を張っている。
 - **機密情報の検査**: gitleaks で全コミット履歴を CI で検査（[secret-scan.yml](.github/workflows/secret-scan.yml)）。`master.key` などの秘密鍵は `.gitignore` で除外し、本番は環境変数で渡す前提。
-- **テスト**: RSpec + FactoryBot で 80 個。認証、トークン失効、トランザクションのロールバック、集計の正しさ、**他人のデータに触れないこと**、AI コーチの検証を確認。
+- **テスト**: RSpec + FactoryBot で 89 個。認証、トークン失効、トランザクションのロールバック、集計の正しさ、**他人のデータに触れないこと**、AI コーチの検証を確認。
 
 ### 4. AI コーチ：LLM の答えを数字で検証する（[backend/app/services/coach](backend/app/services/coach)）
 復習で答えたあと、Claude（`claude-opus-5-6`）に「なぜその手が最善か」を中級者向けに解説させます。LLM はもっともらしい数字を作ってしまうことがあるので、**LLM には計算させず、出てきた数字はすべて照合する**作りにしました。
@@ -93,6 +99,9 @@ flowchart LR
 
 ### 7. 事前計算パイプライン
 - 169×169 のプリフロップ・エクイティ行列は [scripts/gen-preflop-equity.ts](scripts/gen-preflop-equity.ts) で生成（各ペア 12,000 サンプル、最大標準誤差 0.46%）。[scripts/verify-equity.ts](scripts/verify-equity.ts) で全列挙の厳密値と突き合わせて検証できます。
+
+### 8. Threads への自動投稿（[scripts/threads](scripts/threads)）
+- ポーカーの問題と答えを、GitHub Actions から 1 日 1 件、自分のアカウントに投稿します。**Threads の公式 API だけ**を使い、画面の自動操作や、自動の返信・いいね・フォローはしません。しくみと止め方は [docs/threads.md](docs/threads.md) にあります。
 
 ## 正しさの検証（テスト）
 
@@ -190,6 +199,14 @@ docker compose exec api bin/rails coach:eval   # AI コーチの精度を測る�
 ### GitHub Codespaces で動かす
 
 リポジトリの「Code」→「Codespaces」→「Create codespace on main」を押すと、ブラウザ上の開発環境でフロントエンドと Rails が自動で起動します（[.devcontainer](.devcontainer)）。追加のサービス登録は不要です。
+
+## AI を使った開発
+
+このアプリは、AI（Claude Code）と一緒に作っています。
+
+- **分担**: 何を作るか、いつ公開するかは作者が決め、コードとテストの多くは AI が書いています。AI と作ったコミットには `Co-Authored-By: Claude` を付けています。
+- **確認**: AI が書いたコードも、テスト・型チェック・機密情報の検査を CI で通してから `main` に取り込みます。計算は、上の「正しさの検証」のとおり、理論値や既知の厳密値と照合します。
+- **機密情報**: API キーなどはリポジトリに置かず、環境変数か GitHub の Secrets で渡します。
 
 ## 技術スタック
 
