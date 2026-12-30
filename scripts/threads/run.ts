@@ -1,6 +1,6 @@
 import { existsSync, statSync } from 'node:fs';
 import type { Threads } from './client';
-import { lengthOf, planNext, problemsOf, TOPIC } from './plan';
+import { imagesOf, lengthOf, planNext, problemsOf, TOPIC } from './plan';
 import type { Post } from './posts';
 
 const MAX_IMAGE = 8 * 1024 * 1024;
@@ -19,13 +19,13 @@ export interface Options {
   log: (line: string) => void;
 }
 
-const show = (p: Post) => `画像: ${p.image} ／ トピック: ${TOPIC}${p.quotes ? ` ／ 引用: ${p.quotes}` : ''} ／ ${lengthOf(p.text)} 文字\n${p.text}\n`;
+const show = (p: Post) => `画像: ${imagesOf(p).map((i) => i.image).join('、')} ／ トピック: ${TOPIC}${p.quotes ? ` ／ 引用: ${p.quotes}` : ''} ／ ${lengthOf(p.text)} 文字\n${p.text}\n`;
 
 export async function run(o: Options): Promise<void> {
   const problems = [
     ...problemsOf(o.posts),
-    ...o.posts.filter((p) => !existsSync(`${o.imageDir}/${p.image}`) || statSync(`${o.imageDir}/${p.image}`).size > MAX_IMAGE)
-      .map((p) => `${p.marker} 画像がないか、8MB を超えています（${p.image}）`),
+    ...o.posts.flatMap(imagesOf).filter(({ image }) => !existsSync(`${o.imageDir}/${image}`) || statSync(`${o.imageDir}/${image}`).size > MAX_IMAGE)
+      .map(({ image }) => `画像がないか、8MB を超えています（${image}）`),
   ];
   if (problems.length) throw new Error(`投稿の中身に問題があります\n${problems.join('\n')}`);
   o.log(o.live ? '本番: 投稿します' : '練習モード: 投稿はしません');
@@ -46,11 +46,13 @@ export async function run(o: Options): Promise<void> {
   o.log(`@${me.username} に出す、次の投稿\n${show(plan.post)}`);
 
   // Threads は画像を URL から取りに来るので、先に開けるか確かめる（サイトの公開前だと失敗する）
-  const imageUrl = `${o.imageBase}/${plan.post.image}`;
-  const res = await fetch(imageUrl, { method: 'HEAD', signal: AbortSignal.timeout(30_000) });
-  if (!res.ok || !res.headers.get('content-type')?.startsWith('image/')) throw new Error(`画像を開けません（${res.status}）: ${imageUrl}`);
+  const images = imagesOf(plan.post).map(({ image, alt }) => ({ url: `${o.imageBase}/${image}`, alt }));
+  for (const { url } of images) {
+    const res = await fetch(url, { method: 'HEAD', signal: AbortSignal.timeout(30_000) });
+    if (!res.ok || !res.headers.get('content-type')?.startsWith('image/')) throw new Error(`画像を開けません（${res.status}）: ${url}`);
+  }
   if (!o.live) return o.log('練習モードなので、ここで終わります。画像も開けました');
 
-  const id = await o.threads.publish(me.id, { text: plan.post.text, imageUrl, alt: plan.post.alt, topic: TOPIC, quoteId: plan.quoteId });
+  const id = await o.threads.publish(me.id, { text: plan.post.text, images, topic: TOPIC, quoteId: plan.quoteId });
   o.log(`投稿しました（${id}）`);
 }

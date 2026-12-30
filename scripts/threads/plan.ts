@@ -1,5 +1,7 @@
 import type { Post } from './posts';
 
+export const imagesOf = (p: Post) => [{ image: p.image, alt: p.alt }, ...(p.more ?? [])];
+
 /** Threads から読んだ、自分の投稿 */
 export interface Published { id: string; text?: string; timestamp: string }
 
@@ -48,7 +50,7 @@ export function problemsOf(posts: Post[]): string[] {
     if (seen.has(p.marker)) out.push(`${p.marker} 目印が重なっています`);
     if (p.quotes && !seen.has(p.quotes)) out.push(`${p.marker} 引用する投稿が、前にありません`);
     if (lengthOf(p.text) > MAX_TEXT) out.push(`${p.marker} 文が長すぎます（${lengthOf(p.text)} / ${MAX_TEXT}）`);
-    if (!p.alt || p.alt.length > MAX_ALT) out.push(`${p.marker} 画像の説明がないか、長すぎます`);
+    if (imagesOf(p).some((i) => !i.alt || i.alt.length > MAX_ALT)) out.push(`${p.marker} 画像の説明がないか、長すぎます`);
     seen.add(p.marker);
   }
   return out;

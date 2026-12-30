@@ -28,12 +28,18 @@ export class Threads {
     throw new Error('投稿が多すぎて、一覧を読み切れませんでした');
   }
 
-  /** 画像つきで投稿する。画像の準備ができてから公開する。 */
-  async publish(userId: string, p: { text: string; imageUrl: string; alt: string; topic: string; quoteId?: string }): Promise<string> {
-    const { id: creation } = await this.call<{ id: string }>('POST', `/${userId}/threads`, {
-      media_type: 'IMAGE', image_url: p.imageUrl, text: p.text, alt_text: p.alt, topic_tag: p.topic,
-      ...(p.quoteId && { quote_post_id: p.quoteId }),
-    });
+  /** 画像つきで投稿する。画像の準備ができてから公開する。2 枚以上なら、1 枚ずつ用意してからまとめる。 */
+  async publish(userId: string, p: { text: string; images: { url: string; alt: string }[]; topic: string; quoteId?: string }): Promise<string> {
+    const create = async (params: Record<string, string>) => (await this.call<{ id: string }>('POST', `/${userId}/threads`, params)).id;
+    const items = p.images.map((i) => ({ media_type: 'IMAGE', image_url: i.url, alt_text: i.alt }));
+    let media: Record<string, string> = items[0]!;
+    if (items.length > 1) {
+      const children: string[] = [];
+      for (const i of items) children.push(await create({ ...i, is_carousel_item: 'true' }));
+      await Promise.all(children.map((c) => this.ready(c)));
+      media = { media_type: 'CAROUSEL', children: children.join(',') };
+    }
+    const creation = await create({ ...media, text: p.text, topic_tag: p.topic, ...(p.quoteId && { quote_post_id: p.quoteId }) });
     await this.ready(creation);
     return (await this.call<{ id: string }>('POST', `/${userId}/threads_publish`, { creation_id: creation })).id;
   }
