@@ -96,7 +96,7 @@ flowchart LR
 
 ## 正しさの検証（テスト）
 
-フロントエンドは `npm test` で 130 個、バックエンドは RSpec で 89 個のテストが走り、GitHub Actions で毎回実行しています（ゲームエンジン・CPU・EV 計算、用語集のリンク切れ検出を含む）。数値の「それっぽさ」ではなく、**理論値・既知の厳密値との一致**を確認しています。
+フロントエンドは `npm test` で 150 個、バックエンドは RSpec で 89 個のテストが走り、GitHub Actions で毎回実行しています（ゲームエンジン・CPU・EV 計算、用語集のリンク切れ検出を含む）。数値の「それっぽさ」ではなく、**理論値・既知の厳密値との一致**を確認しています。
 
 | 対象 | 検証内容 |
 |---|---|
@@ -159,6 +159,7 @@ npm test           # テスト
 npm run build      # 本番ビルド（dist/）
 npm run bench      # 役判定のベンチマーク
 npm run gen:equity # エクイティ行列の再生成（数分）
+npm run threads    # Threads への投稿の練習モード（投稿はしない。docs/threads.md）
 ```
 
 ### Rails バックエンドも動かす（Docker）
