@@ -3,10 +3,11 @@
  *
  *   npm run threads            練習モード。投稿せずに、中身と次に出すものを見せる
  *   npm run threads -- --live  本番。THREADS_LIVE=on のときだけ投稿する
+ *   --pin を付けると、問題の代わりに、プロフィールに固定する投稿を扱う（1 回だけ出す）
  */
 import { appendFileSync } from 'node:fs';
 import { Threads } from './client';
-import { POSTS } from './posts';
+import { PINNED, POSTS } from './posts';
 import { run } from './run';
 
 const { THREADS_ACCESS_TOKEN: token, THREADS_USERNAME: username = '', THREADS_LIVE, GITHUB_STEP_SUMMARY: summary } = process.env;
@@ -19,7 +20,7 @@ const log = (line: string) => {
 try {
   if (live && THREADS_LIVE !== 'on') throw new Error('本番の投稿は止めてあります（THREADS_LIVE を on にすると動きます）');
   await run({
-    posts: POSTS, live, username, log, now: new Date(),
+    posts: process.argv.includes('--pin') ? [PINNED] : POSTS, live, username, log, now: new Date(),
     threads: token ? new Threads(token) : null,
     imageDir: 'public/social',
     imageBase: 'https://ryonakamura-creator.github.io/gto-lab/social',

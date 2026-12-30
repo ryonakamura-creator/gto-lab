@@ -9,7 +9,7 @@ on:
       mode:
         description: 練習は投稿しない。本番は THREADS_LIVE が on のときだけ投稿する
         type: choice
-        options: [練習, 本番]
+        options: [練習, 本番, 固定ポストの練習, 固定ポスト]
         default: 練習
 permissions:
   contents: read
@@ -28,7 +28,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npm run threads ${{ (github.event_name == 'schedule' || inputs.mode == '本番') && '-- --live' || '' }}
+      - run: npm run threads -- ${{ (github.event_name == 'schedule' || inputs.mode == '本番' || inputs.mode == '固定ポスト') && '--live' || '' }} ${{ startsWith(inputs.mode, '固定ポスト') && '--pin' || '' }}
         env:
           THREADS_ACCESS_TOKEN: ${{ secrets.THREADS_ACCESS_TOKEN }}
           THREADS_USERNAME: ${{ vars.THREADS_USERNAME }}

@@ -7,12 +7,42 @@ export interface Post {
   image: string;
   /** 画像が見えない人のための説明 */
   alt: string;
+  /** 2 枚目からの画像 */
+  more?: { image: string; alt: string }[];
   /** 引用する投稿の目印（答えから、その問題を引用する） */
   quotes?: string;
 }
 
 const APP = `自分の判断がどれだけ得か、損かを1手ごとに見られる練習アプリです。無料、登録なし。
 https://ryonakamura-creator.github.io/gto-lab/`;
+
+/** プロフィールに固定する投稿。1 回だけ出す（固定は API でできないので、画面で行う）。 */
+export const PINNED: Post = {
+  marker: 'GTOは英語のツールが多くて',
+  text: `GTOは英語のツールが多くて、初心者には難しい。
+日本語で学べるアプリ「GTO Lab」を作りました♠
+
+初心者〜中級者のレベルアップに！
+
+✅ CPU対戦を1手ごとに採点
+✅ GTOの表も見れる
+✅ オールインの練習、勝率の計算、用語集
+✅ 無料、登録なし
+
+https://ryonakamura-creator.github.io/gto-lab/
+
+CPU対戦の損得は、このアプリのCPUを相手にしたときの値です（GTOの正解ではありません）。お金は賭けません。
+感想や「ここが変」も、返信で気軽に教えてください！`,
+  image: 'pin1.jpg',
+  alt: '勝ったのに、損してた。手札 A♠ Q♣、場のカード 10♦ J♣ J♥ 7♦ K♣。ストレートで勝ったが、最後にベットしていれば平均 29.3bb 多く取れた。',
+  more: [
+    { image: 'pin2.jpg', alt: 'GTOの表も見れる。チップが少ない1対1で、オールインしていい手札を色で示した表（10bb・先に動く側の例）。' },
+    { image: 'pin3.jpg', alt: '理由まで、日本語で。なぜその手がいいのかを、1手ごとに言葉で説明する画面。' },
+    { image: 'pin4.jpg', alt: 'どこで損したか全部出る。1ハンド終わるごとに、自分の手と最善の手、損した量を並べた表。' },
+    { image: 'pin5.jpg', alt: '苦手な場面がひと目で。場面ごとの損を並べたグラフ。自動プレイのサンプルで、保存と復習には無料の登録が必要。' },
+    { image: 'pin6.jpg', alt: 'これも全部、無料。CPU対戦、オールイン練習、勝率の計算、用語集。' },
+  ],
+};
 
 export const POSTS: Post[] = [
   {
