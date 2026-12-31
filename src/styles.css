@@ -315,8 +315,71 @@ a.btn { text-decoration: none; }
 .btn.act-fold { background: #3f6fb5; color: #fff; }
 .btn.act-check, .btn.act-call { background: #23804a; color: #fff; }
 .btn.act-bet, .btn.act-raise { background: #c93a3a; color: #fff; }
-.btn.act-allin { background: #1d3a7a; color: #fff; }
-@media (prefers-reduced-motion: no-preference) { .drill-table .pop { animation: drill-pop 0.25s ease-out; } }
+.btn.act-allin { background: #7a2f8f; color: #fff; }
+/* この場面では選べない手。場所と色は変えずに、薄くして見せる */
+.drill-choices .btn.none:disabled { opacity: 0.3; }
+.drill-none { margin: 6px 0 0; font-size: 12px; text-align: center; color: var(--text-muted); }
+/* 答えた後も手の種類の色は変えず、枠と角の印で正誤を見せる */
+.drill-choices .btn { position: relative; }
+.drill-choices .btn:disabled { opacity: 1; }
+.drill-choices .rest:disabled { opacity: 0.65; }
+.drill-choices .picked { outline: 3px solid var(--mark); outline-offset: -1px; }
+.drill-choices .picked.good { --mark: var(--good); }
+.drill-choices .picked.ok { --mark: var(--warning); }
+.drill-choices .picked.bad { --mark: var(--critical); }
+.drill-choices .mark { position: absolute; top: -8px; left: -4px; width: 22px; height: 22px; border-radius: 50%; background: var(--mark); color: #fff; font-size: 13px; line-height: 22px; font-style: normal; }
+.drill-choices .ok .mark { color: #1a1a19; }
+/* ---- ドリルの動き。動きを減らす設定の人には出さない ---- */
+.drill-table .flip { position: relative; }
+.flip-back, .muck, .chip-fly, .pot-win { display: none; }
+.drill-table .pot-num { display: inline-block; }
+@media (prefers-reduced-motion: no-preference) {
+  .drill-table .pop { animation: drill-pop 0.25s ease-out; }
+  /* 新しいハンド: 真ん中からカードが配られる */
+  .drill-table .cards > .pcard { animation: drill-deal 0.35s calc(var(--k, 0) * 25ms) cubic-bezier(0.2, 0.8, 0.3, 1) backwards; }
+  .drill-table .cards > .pcard:nth-child(2) { animation-delay: calc(var(--k, 0) * 25ms + 60ms); }
+  /* 賭ける: 席からポットへチップが飛び、ポットの数字がはねる */
+  .drill-table .chip-fly { display: block; position: absolute; left: 50%; top: 50%; width: 20px; height: 20px; margin: -10px; border-radius: 50%; border: 4px dashed #fff8e1; background: #d39a1e; box-shadow: 0 2px 6px rgba(0,0,0,0.5); opacity: 0; pointer-events: none; animation: drill-chip 0.5s cubic-bezier(0.3, 0.1, 0.2, 1); }
+  .drill-table .pot-num { animation: drill-bump 0.35s 0.2s ease-out; }
+  /* 降りる: 手札を真ん中へ流す */
+  .drill-table .muck { display: flex; position: absolute; left: 50%; top: 0; gap: 2px; margin-left: -20px; pointer-events: none; }
+  .drill-table .muck i { width: 18px; height: 25px; border-radius: 4px; border: 2px solid #fafafa; background: #2a4fa8; opacity: 0; animation: drill-muck 0.45s ease-in; }
+  .drill-table .muck i + i { animation-delay: 50ms; }
+  /* 自分の番: 枠がゆっくり光る */
+  .drill-table .seat.active { animation: drill-turn 1.6s ease-in-out infinite; }
+  /* 最後: 席の順に手札がめくれる */
+  .drill-table .cards { perspective: 420px; }
+  .drill-table .flip { transform-style: preserve-3d; animation: drill-flip 0.55s calc(var(--k, 0) * 60ms + 120ms) cubic-bezier(0.3, 1.3, 0.5, 1) backwards; }
+  .drill-table .flip + .flip { animation-delay: calc(var(--k, 0) * 60ms + 220ms); }
+  .drill-table .flip > * { backface-visibility: hidden; }
+  .drill-table .flip-back { display: block; position: absolute; inset: 0; transform: rotateY(180deg); border-radius: 8px; border: 2px solid #fafafa; background: repeating-linear-gradient(45deg, #2a4fa8 0 6px, #1f3d86 6px 12px); }
+  /* 全員が降りた: ポットが手元に来る */
+  .drill-table .pot-win { display: flex; gap: 3px; position: absolute; top: 0; pointer-events: none; }
+  .drill-table .pot-win i { width: 20px; height: 20px; border-radius: 50%; border: 4px dashed #fff8e1; background: #d39a1e; opacity: 0; animation: drill-win 0.7s 0.15s ease-in; }
+  .drill-table .pot-win i:nth-child(2) { animation-delay: 0.23s; }
+  .drill-table .pot-win i:nth-child(3) { animation-delay: 0.31s; }
+  .drill-table .seat.won { animation: drill-glow 0.9s 0.7s ease-out; }
+  /* 答え合わせ: 印がはね、割合のバーが伸び、表が左上から波のように出る */
+  .drill-choices .btn { transition: opacity 0.25s, transform 0.12s; }
+  .drill-choices .btn:not(:disabled):hover { transform: translateY(-2px); }
+  .drill-choices .btn:not(:disabled):active { transform: scale(0.97); }
+  .drill-choices .mark { animation: drill-mark 0.4s cubic-bezier(0.3, 1.6, 0.5, 1); }
+  .drill-mix { animation: drill-grow 0.5s ease-out; }
+  .drill-range { animation: drill-rise 0.35s ease-out; }
+  .drill-range .bars { animation: drill-wave 0.35s calc(var(--w, 0) * 14ms) ease-out backwards; transform-origin: bottom; }
+}
+@keyframes drill-deal { from { opacity: 0; transform: translate(var(--dx), var(--dy)) rotate(-40deg) scale(0.6); } }
+@keyframes drill-chip { 0% { opacity: 1; transform: none; } 75% { opacity: 1; } 100% { opacity: 0; transform: translate(var(--dx), var(--dy)) scale(0.8); } }
+@keyframes drill-bump { 40% { transform: scale(1.25); color: #ffd479; } }
+@keyframes drill-muck { 0% { opacity: 0.9; transform: none; } 100% { opacity: 0; transform: translate(var(--dx), var(--dy)) rotate(120deg) scale(0.7); } }
+@keyframes drill-turn { 50% { box-shadow: 0 0 0 5px rgba(250, 178, 25, 0.22); } }
+@keyframes drill-flip { from { transform: rotateY(180deg); } }
+@keyframes drill-win { 0% { opacity: 1; transform: none; } 80% { opacity: 1; } 100% { opacity: 0; transform: translateY(130px) scale(0.7); } }
+@keyframes drill-glow { 30% { box-shadow: 0 0 0 6px rgba(12, 163, 12, 0.45); } }
+@keyframes drill-mark { from { opacity: 0; transform: scale(0.2); } }
+@keyframes drill-grow { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
+@keyframes drill-rise { from { opacity: 0; transform: translateY(14px); } }
+@keyframes drill-wave { from { transform: scaleY(0); opacity: 0; } }
 @keyframes drill-pop { from { opacity: 0; transform: translateY(6px) scale(1.25); } }
 .drill-why { margin: 10px 0 0; padding-left: 20px; line-height: 1.7; }
 .habit { padding: 12px 0; border-bottom: 1px solid var(--border); }

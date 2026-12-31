@@ -4,7 +4,7 @@ import { COMBO_CLASS, HAND_CLASSES } from '../../engine/range';
 import { postflopDrill } from '../../workers/client';
 import { Term } from '../Term';
 import { DrillTable } from './DrillTable';
-import { DEFAULTS, addHabit, diagnose, diceChoice, explain, gradeOf, handOf, noHabits, playOn, questions, type After, type Conditions, type Habits, type Question } from './drill';
+import { DEFAULTS, addHabit, diagnose, diceChoice, explain, gradeOf, handOf, noHabits, slots, playOn, questions, type After, type Conditions, type Habits, type Question } from './drill';
 import { PRESETS, actionColors, actionLabel, bb, classCells, type Grade } from './model';
 import { BB, SB, STACKS, canOpenShove } from '../../solver/sizes';
 import { SEAT_NAMES } from './preflopDrill';
@@ -137,7 +137,7 @@ export function DrillView() {
     const onKey = (e: KeyboardEvent) => {
       if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || (e.target as HTMLElement).closest('input, textarea, select, button, a, summary')) return;
       const k = keys.current, i = Number(e.key) - 1;
-      if (k.waiting) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); k.skip(); } } else if (k.q && !k.answer && i >= 0 && i < k.q.view.actions.length) k.choose(i);
+      if (k.waiting) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); k.skip(); } } else if (k.q && !k.answer && i >= 0) { const at = slots(k.q)[i]?.at; if (at != null) k.choose(at); }
       else if (k.answer && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); k.next(); }
     };
     window.addEventListener('keydown', onKey);
@@ -225,7 +225,7 @@ export function DrillView() {
                   <td>{formatCards(COMBO_CARDS[a.q.combo])} ・ {a.q.pre ? `${a.q.place}・${a.q.story.filter((s) => !s.startsWith('あなた') && !s.endsWith('フォールド')).at(-1) ?? '自分から'}` : formatCards(a.q.view.board)}</td>
                   <td data-label="あなた">{actionLabel(a.q.view.actions[a.choice])}</td>
                   <td data-label="一番いい手">{actionLabel(a.q.view.actions[a.grade.bestId])}</td>
-                  <td className="n" data-label="損失">{a.grade.loss.toFixed(2)}bb</td>
+                  <td className="n" data-label="損失">{a.q.view.actions[a.choice].off ? '—' : `${a.grade.loss.toFixed(2)}bb`}</td>
                   <td>{MARK[a.grade.kind]}</td>
                 </tr>
               ))}
@@ -237,9 +237,9 @@ export function DrillView() {
   }
 
   const no = answered.length + (answer ? 0 : 1);
-  const cells = answer ? classCells(answer.q.view) : [];
+  const cells = answer ? classCells(answer.q.view, answer.q.combo) : [];
   const pick = answer ? handOf(answer.q) : null, dice = answer && pick ? diceChoice(pick.freq, answer.q.dice) : 0;
-  const colors = q ? actionColors(q.view.actions) : [];
+  const colors = q ? actionColors(q.view.actions) : [], buttons = q ? slots(q) : [];
   const cell = selected === undefined ? null : cells[selected];
   return (
     <div className="stack">
@@ -256,19 +256,26 @@ export function DrillView() {
               {!waiting && !answer && <li className="now"><b>あなた</b> の番</li>}
               {answer?.after.steps.slice(0, more).map((s, i) => <li key={`a${i}`} className={`${i === more - 1 ? 'now' : ''}${s.act === 'フォールド' ? ' fold' : ''}`}><b>{q.seats[s.seat].hero ? 'あなた' : q.seats[s.seat].name}</b> {s.act}</li>)}
             </ol>
-            <DrillTable q={q} at={at} after={answer?.after.steps.slice(0, more)} open={over} />
-            <div className={`drill-choices n${waiting ? 1 : q.view.actions.length}`}>
-              {waiting ? <button className="btn secondary" onClick={skip}>自分の番までとばす</button> : q.view.actions.map((a, i) => (
-                <button key={i} className={`btn pf-choice${!answer ? ` act-${a.allIn && a.kind !== 'call' ? 'allin' : a.kind}` : i === answer.grade.bestId || (i === answer.choice && answer.grade.kind === 'good') ? ' good-btn' : i === answer.choice ? ' bad-btn' : ' secondary'}`} disabled={!!answer} onClick={() => choose(i)}>
-                  {actionLabel(a)}{answer && <span className="ev-chip">{Math.round(handOf(q).freq[i] * 100)}%・EV {handOf(q).ev[i].toFixed(2)}</span>}
-                </button>
-              ))}
+            <DrillTable key={`${q.combo} ${q.scene}`} q={q} at={at} after={answer?.after.steps.slice(0, more)} open={over} />
+            <div className={`drill-choices n${waiting ? 1 : buttons.length}`}>
+              {waiting ? <button className="btn secondary" onClick={skip}>自分の番までとばす</button> : buttons.map(({ kind, label, at: i }, n) => {
+                const cls = `btn pf-choice act-${kind}`;
+                if (i === null) return <button key={n} className={`${cls} none`} disabled title="この場面では選べない手です">{label}</button>;
+                const mine = answer?.choice === i, best = answer?.grade.bestId === i, ev = pick?.ev[i];
+                return (
+                  <button key={n} className={`${cls}${!answer ? '' : mine ? ` picked ${answer.grade.kind}` : best ? ' picked good' : ' rest'}`} style={{ background: colors[i] }} disabled={!!answer} onClick={() => choose(i)}>
+                    {answer && (mine || best) && <i className="mark" aria-hidden="true">{MARK[mine ? answer.grade.kind : 'good']}</i>}
+                    {label}{pick && ev !== undefined && <span className="ev-chip">{Math.round(pick.freq[i] * 100)}%{Number.isFinite(ev) && `・EV ${ev.toFixed(2)}`}</span>}
+                  </button>
+                );
+              })}
             </div>
-            {pick && <div className="drill-mix" aria-hidden="true">{pick.freq.map((f, i) => <i key={i} style={{ width: `${f * 100}%`, background: colors[i] }} />)}</div>}
+            {!waiting && !answer && buttons.some((x) => x.at === null) && <p className="drill-none">薄いボタンは、この場面では選べない手です。</p>}
+            {pick && <div key={no} className="drill-mix" aria-hidden="true">{pick.freq.map((f, i) => <i key={i} style={{ width: `${f * 100}%`, background: colors[i] }} />)}</div>}
             {answer && (
               <div ref={feedback} className={`feedback ${answer.grade.kind}`} style={{ marginTop: 14 }} role="status">
                 <div className="title">{VERDICT[answer.grade.kind]}</div>
-                <div>{answer.choice === answer.grade.bestId ? '一番いい手です。' : answer.grade.loss < 0.005 ? '一番いい手と EV が同じです。' : `一番いい「${actionLabel(q.view.actions[answer.grade.bestId])}」より ${answer.grade.loss.toFixed(2)}bb${q.pre ? ' ' : `（ポットの ${(answer.grade.share * 100).toFixed(1)}%）`}少ない手です。${answer.grade.kind === 'good' ? 'この差は計算の誤差の範囲とみなします。' : ''}`}</div>
+                <div>{q.view.actions[answer.choice].off ?? (answer.choice === answer.grade.bestId ? '一番いい手です。' : answer.grade.loss < 0.005 ? '一番いい手と EV が同じです。' : `一番いい「${actionLabel(q.view.actions[answer.grade.bestId])}」より ${answer.grade.loss.toFixed(2)}bb${q.pre ? ' ' : `（ポットの ${(answer.grade.share * 100).toFixed(1)}%）`}少ない手です。${answer.grade.kind === 'good' ? 'この差は計算の誤差の範囲とみなします。' : ''}`)}</div>
                 <ul className="drill-why" aria-label="理由">{explain(q).map((t) => <li key={t}>{t}</li>)}</ul>
                 {answer.after.text && <p className="drill-after">{over ? answer.after.text : 'ほかの人が動いています…'}</p>}
                 <button className="btn" style={{ marginTop: 12 }} onClick={next}>{answered.length >= total ? '結果を見る' : follow ? 'このハンドの続きへ' : '次の問題'}</button>
@@ -279,7 +286,7 @@ export function DrillView() {
         )}
       </section>
       {answer && (
-        <section className="panel">
+        <section key={no} className="panel drill-range">
           <h3>この場面の、あなたのレンジ全体の GTO（白枠があなたの手札）</h3>
           <div className="pf-result">
             <div><StrategyGrid cells={cells} actions={answer.q.view.actions} selected={selected} highlight={COMBO_CLASS[answer.q.combo]} onSelect={setSelected} /></div>

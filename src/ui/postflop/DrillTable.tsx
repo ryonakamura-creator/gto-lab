@@ -9,6 +9,11 @@ const place = (name: string, degree: number): CSSProperties => {
   const a = ((90 + degree) * Math.PI) / 180;
   return { [`--${name}x`]: `${50 + 42 * Math.cos(a)}%`, [`--${name}y`]: `${50 + 36 * Math.sin(a)}%` };
 };
+/** 席からテーブルの真ん中へ向かう動きの幅（px）。チップや、降りた手札が飛ぶ向きに使う。 */
+const toward = (degree: number): CSSProperties => {
+  const a = ((90 + degree) * Math.PI) / 180;
+  return { '--dx': `${Math.round(-110 * Math.cos(a))}px`, '--dy': `${Math.round(-80 * Math.sin(a))}px` } as CSSProperties;
+};
 /** スマホでは、あなたの席に重ならないよう、隣の席をこの角度まで離す */
 const WIDE = 62;
 
@@ -16,17 +21,23 @@ const WIDE = 62;
 export function DrillTable({ q, at, after, open }: { q: Question; at: number; after?: readonly Step[]; open?: boolean }) {
   const n = q.seats.length, me = q.seats.findIndex((s) => s.hero), { seats, pot } = tableAt(q, at, after);
   const turn = q.steps[at]?.seat ?? (after ? -1 : me);
+  const last = (after?.length ? after : q.steps.slice(0, at)).at(-1);
+  /** 全員が降りて、あなたがポットを取ったか */
+  const won = !!open && !seats[me].folded && seats.every((s) => s.hero || s.folded);
   return (
     <div className={`poker-table n${n} drill-table`}>
       <div className="center">
         {q.view.board.length > 0 && <div className="cards">{q.view.board.map((c) => <PlayingCard key={c} card={c} small />)}</div>}
-        <div className="pot-chip">ポット <b>{bb(pot)}</b></div>
+        <div className="pot-chip">ポット <b key={pot} className="pot-num">{bb(pot)}</b></div>
+        {won && <div className="pot-win" aria-hidden="true"><i /><i /><i /></div>}
       </div>
       {seats.map((s, i) => {
         const k = (i - me + n) % n;
         return (
-          <div key={s.name} className={`seat${s.hero ? ' hero' : ''}${i === turn ? ' active' : ''}${s.folded ? ' folded' : ''}`} style={{ ...place('', (360 / n) * k), ...place('phone-', k && WIDE + ((360 - 2 * WIDE) / (n - 2)) * (k - 1)) }}>
-            {(!s.folded || (s.hero && after)) && <div className="cards">{s.hero ? COMBO_CARDS[q.combo].map((c) => <PlayingCard key={c} card={c} />) : open && q.others[i] != null ? COMBO_CARDS[q.others[i]].map((c) => <PlayingCard key={c} card={c} small />) : [0, 1].map((c) => <PlayingCard key={c} hidden small />)}</div>}
+          <div key={s.name} className={`seat${s.hero ? ' hero' : ''}${i === turn ? ' active' : ''}${s.folded ? ' folded' : ''}${s.hero && won ? ' won' : ''}`} style={{ ...toward((360 / n) * k), '--k': k, ...place('', (360 / n) * k), ...place('phone-', k && WIDE + ((360 - 2 * WIDE) / (n - 2)) * (k - 1)) } as CSSProperties}>
+            {s.folded && !s.hero && last?.seat === i && <div className="muck" aria-hidden="true"><i /><i /></div>}
+            {!s.folded && s.bet > 0 && <i key={`c${s.bet}`} className="chip-fly" aria-hidden="true" />}
+            {(!s.folded || (s.hero && after)) && <div className="cards">{s.hero ? COMBO_CARDS[q.combo].map((c) => <PlayingCard key={c} card={c} />) : open && q.others[i] != null ? COMBO_CARDS[q.others[i]].map((c) => <Flip key={c} card={c} />) : [0, 1].map((c) => <PlayingCard key={c} hidden small />)}</div>}
             <div className="seat-info">
               <b>{s.hero ? 'あなた' : s.name}</b>{s.hero && <> <span className="pos">{s.name}</span></>}{s.button && <span className="dealer" title="ボタン">D</span>}
               {s.folded ? <div className="muted">フォールド</div> : (
@@ -42,4 +53,9 @@ export function DrillTable({ q, at, after, open }: { q: Question; at: number; af
       })}
     </div>
   );
+}
+
+/** 裏から表へめくれるカード。動きを減らす設定の人には、表だけを見せる。 */
+function Flip({ card }: { card: number }) {
+  return <div className="flip"><PlayingCard card={card} small /><i className="flip-back" aria-hidden="true" /></div>;
 }

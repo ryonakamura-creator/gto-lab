@@ -1,3 +1,4 @@
+import type { CSSProperties } from 'react';
 import { COMBO_CARDS, RANKS, SUIT_SYMBOLS } from '../../engine/cards';
 import { HAND_CLASSES } from '../../engine/range';
 import type { PostflopAction } from '../../solver/postflop';
@@ -18,7 +19,7 @@ export function StrategyGrid({ cells, actions, selected, highlight, onSelect }: 
             <button key={h.index} type="button" disabled={!c} aria-label={`${h.label}: ${text}`} title={`${h.label}: ${text}`} aria-pressed={selected === h.index}
               className={`cell strat${c ? '' : ' dim'}${selected === h.index || highlight === h.index ? ' hl' : ''}`} onClick={() => onSelect(h.index)}>
               {c && (
-                <span className="bars" style={{ height: `${Math.max(12, c.presence * 100)}%` }}>
+                <span className="bars" style={{ height: `${Math.max(12, c.presence * 100)}%`, '--w': Math.floor(h.index / 13) + (h.index % 13) } as CSSProperties}>
                   {c.freq.map((f, i) => <i key={i} style={{ width: `${f * 100}%`, background: colors[i] }} />)}
                 </span>
               )}
@@ -46,7 +47,7 @@ export function ComboTable({ cell, label, actions, mark }: { cell: ClassCell; la
           {cell.hands.map((h) => (
             <tr key={h.combo} className={h.combo === mark ? 'mine' : undefined}>
               <th scope="row"><Cards combo={h.combo} /></th>
-              {h.freq.map((f, i) => <td key={i}><b>{Math.round(f * 100)}%</b> <span>{h.ev[i].toFixed(2)}</span></td>)}
+              {h.freq.map((f, i) => <td key={i}><b>{Math.round(f * 100)}%</b> <span>{Number.isFinite(h.ev[i]) ? h.ev[i].toFixed(2) : '—'}</span></td>)}
             </tr>
           ))}
         </tbody>
