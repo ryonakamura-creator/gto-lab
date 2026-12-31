@@ -8,6 +8,7 @@ import { BB, MAX_PLAYERS, STREET_NAMES, applyAction, describeAction, fmtBb, live
 import { saveHand, type HandDto } from '../api/client';
 import { recordVisit } from '../api/visits';
 import { useAuth } from './auth';
+import { loadDaily, today } from './daily';
 import { solver } from '../workers/client';
 import { PlayingCard } from './PlayingCard';
 import { Term } from './Term';
@@ -138,6 +139,7 @@ export function PlayView() {
           設定 <span className="bar-now">{players}人・{CPU_STYLES[cpuStyle].label.split('（')[0]}・{stackBb}bb{reveal === 'always' && '・EV 表示'}</span> <span aria-hidden="true">▾</span>
         </button>
         <button className="bar-btn" aria-expanded={panel === 'guide'} aria-controls="play-guide" onClick={() => setPanel(panel === 'guide' ? '' : 'guide')}>使い方</button>
+        {loadDaily()?.day !== today() && <a className="bar-btn" href="#daily">今日の1問 ›</a>}
       </div>
       {panel === 'guide' && (
         <div className="guide" id="play-guide">

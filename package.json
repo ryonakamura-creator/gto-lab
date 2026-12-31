@@ -14,6 +14,7 @@
     "lint": "eslint . --max-warnings 0 --cache --cache-location node_modules/.cache/eslint/",
     "gen:equity": "tsx scripts/gen-preflop-equity.ts",
     "bench": "tsx scripts/bench.ts",
+    "gen:daily": "tsx scripts/gen-daily.ts",
     "threads": "tsx scripts/threads/index.ts",
     "threads:login": "tsx scripts/threads/login-cli.ts"
   },
