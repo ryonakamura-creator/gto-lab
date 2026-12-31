@@ -253,6 +253,37 @@ input[type='text']:focus, input[type='number']:focus, select:focus { outline: 2p
 .ev-chip { margin-left: 8px; font-variant-numeric: tabular-nums; opacity: 0.9; font-weight: 500; }
 .feedback.bad { border-left-color: var(--critical); }
 
+/* ターン・リバーのソルバーと練習 */
+.switcher { align-self: flex-start; }
+.cell.strat { border: 0; padding: 0; cursor: pointer; min-width: 0; }
+.cell.strat:disabled { cursor: default; opacity: 0.45; }
+.cell .bars { position: absolute; inset: auto 0 0 0; display: flex; }
+.cell .bars i { display: block; height: 100%; }
+.pf-ranges { margin-top: 14px; }
+.pf-ranges summary { cursor: pointer; font-size: 13px; color: var(--text-secondary); }
+.pf-ranges .field { margin-top: 10px; }
+.pf-steps { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
+.pf-steps [aria-current='true'] { color: var(--text-primary); background: var(--surface-3); }
+.pf-spot { justify-content: space-between; }
+.panel .pf-turn { margin: 16px 0 8px; color: var(--text-primary); }
+.btn.pf-act { background: var(--surface-2); border: 2px solid var(--border); color: var(--text-primary); }
+.btn.pf-act:hover { background: var(--surface-3); }
+.btn.pf-choice:disabled { opacity: 1; }
+.pf-result { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; margin-top: 16px; }
+@media (max-width: 880px) { .pf-result { grid-template-columns: minmax(0, 1fr); } }
+.pf-deck { display: grid; grid-template-columns: repeat(auto-fill, minmax(48px, 1fr)); gap: 6px; }
+.pf-deck .bar-btn { justify-content: center; }
+.pf-cards { display: flex; flex-wrap: wrap; gap: 12px 24px; margin-bottom: 10px; }
+.pf-cards .row { gap: 6px; flex-wrap: nowrap; margin-top: 4px; }
+.pf-log { margin: 10px 0 14px; padding: 8px 12px; background: var(--surface-2); border-radius: 8px; font-size: 13px; }
+.combo-table { overflow-x: auto; }
+.combo-table table { border-collapse: collapse; width: 100%; font-size: 13px; font-variant-numeric: tabular-nums; }
+.combo-table th, .combo-table td { text-align: left; padding: 6px 10px 6px 0; border-bottom: 1px solid var(--border); white-space: nowrap; }
+.combo-table thead th { font-size: 12px; font-weight: 500; color: var(--text-secondary); }
+.combo-table td span { color: var(--text-secondary); }
+.combo-table tr.mine { background: var(--surface-3); }
+.red-suit { color: #f07b78; }
+
 /* なぜ最善？の解説 */
 .explain { background: var(--surface-2); border: 1px solid var(--border); border-left: 3px solid var(--good); border-radius: 8px; padding: 12px 14px; }
 .explain h3 { margin: 0 0 6px; }

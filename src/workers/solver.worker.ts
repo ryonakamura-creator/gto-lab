@@ -4,6 +4,7 @@ import { setCpuStyle } from '../game/cpu';
 import { analyze } from '../game/ev';
 import { CfrPlusSolver, expectedValue } from '../solver/cfr';
 import { kuhnTree } from '../solver/kuhn';
+import { PostflopSolver } from '../solver/postflop';
 import { solvePushFold } from '../solver/pushfold';
 import type { WorkerRequest, WorkerResponse } from './protocol';
 
@@ -12,6 +13,9 @@ import type { WorkerRequest, WorkerResponse } from './protocol';
  * ソルバーは進捗を逐次送り、最後に結果を送る。
  */
 const post = (m: WorkerResponse) => (self as DedicatedWorkerGlobalScope).postMessage(m);
+
+/** 最後に解いたターン・リバーの答え。 */
+let postflop: PostflopSolver | null = null;
 
 self.onmessage = (e: MessageEvent<WorkerRequest>) => {
   const req = e.data;
@@ -30,6 +34,20 @@ self.onmessage = (e: MessageEvent<WorkerRequest>) => {
         const players: PlayerInput[] = req.players.map((p) =>
           p.kind === 'hand' ? { kind: 'hand', cards: p.cards } : { kind: 'range', range: Float32Array.from(p.range) });
         post({ id: req.id, type: 'equity', result: computeEquity(players, req.board, { iterations: req.iterations }) });
+        break;
+      }
+      case 'postflop': {
+        const t0 = performance.now();
+        postflop = null; // 前の答えのメモリを先に空ける
+        const s = new PostflopSolver(req.config);
+        const exploitability = s.solve(req.iterations, req.target, (it, share) => post({ id: req.id, type: 'progress', iteration: it, value: share }));
+        postflop = s;
+        post({ id: req.id, type: 'postflop', result: { exploitability, iterations: s.iteration, ms: performance.now() - t0 } });
+        break;
+      }
+      case 'postflop-view': {
+        if (!postflop) throw new Error('先に計算してください');
+        post({ id: req.id, type: 'postflop-view', result: postflop.view(req.path) });
         break;
       }
       case 'analyze': {

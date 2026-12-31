@@ -4,8 +4,9 @@ import type { CpuStyle } from '../game/cpu';
 import type { Analysis, CpuDecision } from '../game/ev';
 import type { HandState } from '../game/holdem';
 import type { CfrVariant } from '../solver/cfr';
+import type { PostflopConfig, SpotView } from '../solver/postflop';
 import type { PushFoldParams, PushFoldSolution } from '../solver/pushfold';
-import type { KuhnResult, SerializablePlayer, WorkerRequest, WorkerResponse } from './protocol';
+import type { KuhnResult, PostflopResult, SerializablePlayer, WorkerRequest, WorkerResponse } from './protocol';
 
 type Pending = { resolve: (v: never) => void; reject: (e: Error) => void; onProgress?: (it: number, v: number) => void };
 type DistributiveOmit<T, K extends keyof never> = T extends unknown ? Omit<T, K> : never;
@@ -17,7 +18,8 @@ class SolverClient {
   private pending = new Map<number, Pending>();
   private cache = new Map<string, Promise<PushFoldSolution>>();
 
-  constructor() { this.worker = this.start(); }
+  /** eager なら、最初の依頼を待たずにワーカーを読み込んでおく。 */
+  constructor(eager: boolean) { if (eager) this.worker = this.start(); }
 
   private start(): Worker {
     const worker = new Worker(new URL('./solver.worker.ts', import.meta.url), { type: 'module' });
@@ -71,9 +73,22 @@ class SolverClient {
     return this.call({ type: 'analyze', state, hero, history, rollouts, seed, style });
   }
 
+  /** ターン・リバーを解く。精度がポットの target 倍になるか、iterations 回で終わる。 */
+  postflop(config: PostflopConfig, iterations: number, target: number, onProgress?: Pending['onProgress']): Promise<PostflopResult> {
+    return this.call({ type: 'postflop', config, iterations, target }, onProgress);
+  }
+
+  /** 最後に解いた答えの、1 つの場面を見る。 */
+  postflopView(path: number[]): Promise<SpotView> {
+    return this.call({ type: 'postflop-view', path });
+  }
+
   kuhn(iterations: number, variant: CfrVariant): Promise<KuhnResult> {
     return this.call({ type: 'kuhn', iterations, variant });
   }
 }
 
-export const solver = new SolverClient();
+export const solver = new SolverClient(true);
+/** ターン・リバーの計算は長く、答えも 1 つずつしか持てないので、画面ごとに別のワーカーを使う（使うまで読み込まない）。 */
+export const postflopSolver = new SolverClient(false);
+export const postflopTrainer = new SolverClient(false);
