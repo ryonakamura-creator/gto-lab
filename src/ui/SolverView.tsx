@@ -3,7 +3,9 @@ import { HAND_CLASSES, formatClassRange } from '../engine/range';
 import type { PushFoldSolution } from '../solver/pushfold';
 import { solver } from '../workers/client';
 import { ConvergenceChart } from './ConvergenceChart';
+import { PostflopView } from './postflop/PostflopView';
 import { RangeGrid } from './RangeGrid';
+import { Switcher } from './Switcher';
 import { Term } from './Term';
 
 const comboShare = (s: ArrayLike<number>) => HAND_CLASSES.reduce((a, h) => a + s[h.index] * h.combos, 0) / 1326;
@@ -11,6 +13,10 @@ const bb = (v: number) => `${v >= 0 ? '+' : ''}${v.toFixed(3)} bb`;
 const fmtMbb = (v: number) => (v >= 1 ? v.toFixed(v >= 10 ? 0 : 1) : v.toExponential(0));
 
 export function SolverView() {
+  return <Switcher label="ソルバーの種類" items={[{ label: 'プリフロップ（オールイン）', view: () => <PushFoldView /> }, { label: 'ターン・リバー', view: () => <PostflopView /> }]} />;
+}
+
+function PushFoldView() {
   const [stack, setStack] = useState(10);
   const [ante, setAnte] = useState(0);
   const [iterations, setIterations] = useState(500);
