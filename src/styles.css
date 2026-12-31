@@ -253,16 +253,6 @@ input[type='text']:focus, input[type='number']:focus, select:focus { outline: 2p
 .ev-chip { margin-left: 8px; font-variant-numeric: tabular-nums; opacity: 0.9; font-weight: 500; }
 .feedback.bad { border-left-color: var(--critical); }
 
-/* 今日の 1 問 */
-.daily { max-width: 760px; }
-.daily h2 .muted { font-weight: 500; margin-left: 6px; }
-.daily-cards { display: flex; flex-wrap: wrap; gap: 12px 24px; margin-top: 8px; }
-.daily-cards .row { gap: 6px; flex-wrap: nowrap; margin-top: 4px; }
-.daily-story { margin: 14px 0 0; padding: 10px 14px 10px 30px; background: var(--surface-2); border-radius: 8px; font-size: 13px; line-height: 1.7; }
-.daily-ask { margin: 16px 0 10px; font-weight: 600; }
-.daily .btn:disabled { opacity: 1; }
-.daily a.btn, a.bar-btn { text-decoration: none; }
-
 /* なぜ最善？の解説 */
 .explain { background: var(--surface-2); border: 1px solid var(--border); border-left: 3px solid var(--good); border-radius: 8px; padding: 12px 14px; }
 .explain h3 { margin: 0 0 6px; }

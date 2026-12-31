@@ -2,7 +2,6 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { AccountMenu } from './ui/AccountMenu';
 import { AnalysisView } from './ui/AnalysisView';
 import { AuthProvider } from './ui/auth';
-import { DailyView } from './ui/DailyView';
 import { EquityView } from './ui/EquityView';
 import { GlossaryView } from './ui/GlossaryView';
 import { PlayView } from './ui/PlayView';
@@ -15,7 +14,6 @@ import { VisitsView } from './ui/VisitsView';
 
 const TABS = [
   { id: 'play', label: 'CPU対戦', view: PlayView },
-  { id: 'daily', label: '今日の1問', view: DailyView },
   { id: 'analysis', label: '成績分析', view: AnalysisView },
   { id: 'solver', label: 'ソルバー', view: SolverView },
   { id: 'trainer', label: 'トレーナー', view: TrainerView },
