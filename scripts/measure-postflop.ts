@@ -33,6 +33,8 @@ const SPOTS: [Range, Range, number, number][] = [
   [top(0.22, SMALL), top(0.08, BLUFF), 12, 15], // 20bb: レイズ返しにコール（返した人が後）
   [top(0.5, SMALL), top(0.3, SMALL), 5.5, 13], // 15bb
   [top(0.7), top(0.8), 3, 19], // SB がコールだけ
+  [top(0.5, SMALL), top(0.3, SMALL), 5.5, 38], // 40bb: レイズに BB がコール
+  [top(0.1, BLUFF), top(0.22, SMALL), 16.5, 33], // 40bb: レイズ返しにコール
 ];
 type Row = [spot: number, player: number, cls: number, count: number, value: number, checkdown: number];
 

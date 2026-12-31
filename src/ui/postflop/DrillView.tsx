@@ -20,7 +20,7 @@ const VERDICT = { good: '○ 正解', ok: '△ おしい（小さなミス）', 
 
 const CHOICES = {
   street: [[0, 'プリフロップ（6 人）'], [5, 'リバー'], [4, 'ターン（計算に 10 秒ほど）']],
-  stack: [[0, 'おまかせ'], [10, '10bb'], [15, '15bb'], [20, '20bb']],
+  stack: [[0, 'おまかせ（15〜40bb）'], [10, '10bb（オールインだけ）'], [15, '15bb'], [20, '20bb'], [30, '30bb'], [40, '40bb']],
   seat: [[-1, 'おまかせ'], ...SEAT_NAMES.map((n, i) => [i, n] as const)],
   position: [['any', 'おまかせ'], ['oop', '先に行動'], ['ip', '後で行動']],
   kind: [['any', 'おまかせ'], ['open', '自分から仕掛けるか'], ['facing', '仕掛けられたら']],
@@ -60,9 +60,12 @@ export function DrillView() {
     const before = q.steps[at - 1], timer = setTimeout(() => setAt(at + 1), !before || before.act === 'フォールド' ? 450 : 800);
     return () => clearTimeout(timer);
   }, [q, at]);
-  // スマホでは、席と選択肢が 1 画面に入る位置まで動かす
+  // 席と選択肢が 1 画面に入る位置まで動かす（縦に広い画面では、動かさなくても入る）
   const head = useRef<HTMLDivElement>(null);
-  useEffect(() => { if (q && window.innerWidth <= 720) head.current?.scrollIntoView?.({ block: 'start' }); }, [q]);
+  useEffect(() => { if (q && (window.innerWidth <= 720 || window.innerHeight < 900)) head.current?.scrollIntoView?.({ block: 'start' }); }, [q]);
+  // 答えたら、解説と「次の問題」が見えるところまで動かす（もう見えていれば動かない）
+  const feedback = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (answer) feedback.current?.scrollIntoView?.({ block: 'nearest' }); }, [answer]);
   const skip = () => { if (q) setAt(q.steps.length); };
 
   const show = async (id: number) => {
@@ -134,7 +137,7 @@ export function DrillView() {
 
   if (phase === 'setup') {
     const seen = diagnose(habits), pre = cond.street === 0;
-    const empty = !pre || cond.kind === 'any' ? '' : cond.kind === 'open' && (cond.seat === 5 || (cond.seat === 4 && cond.stack > 10)) ? `${SEAT_NAMES[cond.seat]} から仕掛ける問題は、この条件にはありません。席か、問題の種類を変えてください。`
+    const empty = !pre || cond.kind === 'any' ? '' : cond.kind === 'open' && (cond.seat === 5 || (cond.seat === 4 && cond.stack !== 10)) ? `${SEAT_NAMES[cond.seat]} から仕掛ける問題は、この条件にはありません。席か、問題の種類を変えてください。`
       : cond.kind === 'facing' && cond.seat === 0 && cond.stack === 10 ? '10bb の UTG は最初に行動するので、仕掛けられる問題がありません。席か、問題の種類を変えてください。' : '';
     return (
       <div className="stack">
@@ -159,7 +162,7 @@ export function DrillView() {
           {empty && <p className="error" role="alert">{empty}</p>}
           <button className="btn big" disabled={!!empty} onClick={start}>始める</button>
           <p className="hint" style={{ marginTop: 14 }}>{pre
-            ? 'トーナメントでよくある、短いスタックの場面です（BB が 1bb のアンティを払います）。答えは近似です。争うのは 3 人までとし、レイズ返しの大きさは 1 種類に絞り、フロップから先の取り分は見積もっています。見積もりを変えると正誤が入れ替わった手札は、出題しません。'
+            ? 'トーナメントの場面です（BB が 1bb のアンティを払います）。普通に配って打ったときと同じ割合で、いろいろな場面が出ます。答えは近似です。争うのは 3 人までとし、レイズ返しの大きさは 1 種類に絞り、フロップから先の取り分は見積もっています。見積もりを変えると正誤が入れ替わった手札は、出題しません。'
             : 'それまでのストリートは、2 人ともチェックした設定です。2 人のレンジは、よくある形を手で書いた例です。'}</p>
         </section>
         {seen.length > 0 && (
@@ -236,13 +239,13 @@ export function DrillView() {
             <DrillTable q={q} at={at} mine={answer ? actionLabel(q.view.actions[answer.choice]) : undefined} />
             <div className="row drill-choices">
               {waiting ? <button className="btn secondary" onClick={skip}>自分の番までとばす</button> : q.view.actions.map((a, i) => (
-                <button key={i} className={`btn pf-choice${!answer ? '' : i === answer.grade.bestId || (i === answer.choice && answer.grade.kind === 'good') ? ' good-btn' : i === answer.choice ? ' bad-btn' : ' secondary'}`} disabled={!!answer} onClick={() => choose(i)}>
+                <button key={i} className={`btn pf-choice${!answer ? ` act-${a.allIn && a.kind !== 'call' ? 'allin' : a.kind}` : i === answer.grade.bestId || (i === answer.choice && answer.grade.kind === 'good') ? ' good-btn' : i === answer.choice ? ' bad-btn' : ' secondary'}`} disabled={!!answer} onClick={() => choose(i)}>
                   {actionLabel(a)}{answer && <span className="ev-chip">{Math.round(handOf(q).freq[i] * 100)}%・{handOf(q).ev[i].toFixed(2)}</span>}
                 </button>
               ))}
             </div>
             {answer && (
-              <div className={`feedback ${answer.grade.kind}`} style={{ marginTop: 14 }} role="status">
+              <div ref={feedback} className={`feedback ${answer.grade.kind}`} style={{ marginTop: 14 }} role="status">
                 <div className="title">{VERDICT[answer.grade.kind]}</div>
                 <div>{answer.choice === answer.grade.bestId ? '一番いい手です。' : answer.grade.loss < 0.005 ? '一番いい手と EV が同じです。' : `一番いい「${actionLabel(q.view.actions[answer.grade.bestId])}」より ${answer.grade.loss.toFixed(2)}bb${q.pre ? ' ' : `（ポットの ${(answer.grade.share * 100).toFixed(1)}%）`}少ない手です。${answer.grade.kind === 'good' ? 'この差は計算の誤差の範囲とみなします。' : ''}`}</div>
                 <ul className="drill-why" aria-label="理由">{explain(q).map((t) => <li key={t}>{t}</li>)}</ul>
