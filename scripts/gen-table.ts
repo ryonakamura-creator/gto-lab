@@ -22,11 +22,13 @@ const share = (a: NodeAnswer, move: number) => {
 };
 const pct = (xs: number[]) => xs.map((x) => Math.round(x * 100));
 
-const TASKS = ([[10, false, 0], [15, true, 0], [15, true, 1], [15, true, 2], [20, true, 0], [20, true, 1], [20, true, 2]] as const);
+const STACKS = [10, 15, 20, 30, 40];
+/** 10bb はオールインかフォールドだけなので、見積もりがいらない */
+const TASKS = STACKS.flatMap((stack): [stack: number, small: boolean, guess: 0 | 1 | 2][] => (stack === 10 ? [[stack, false, 0]] : ([0, 1, 2] as const).map((g) => [stack, true, g])));
 interface Solved { gap: number; answers: NodeAnswer[] }
 
 // ---- 重い計算は、このスクリプト自身を何個も同時に動かして分担する ----
-const PARTS = 10, DEALS = 200, ITERATIONS = 150;
+const PARTS = 10, DEALS = 200, ITERATIONS = 100, AT_ONCE = 7;
 const dir = join(tmpdir(), `gto-lab-table-${DEALS}`), at = (name: string) => join(dir, name);
 const [job, no] = process.argv.slice(2);
 const spawn = (kind: string, n: number) => promisify(execFile)(process.execPath, ['--import', 'tsx', process.argv[1], kind, String(n)]);
@@ -40,10 +42,9 @@ if (job === 'triple') {
   const solver = new TableSolver({ stack, ante: 1, small, flop: FLOP_GUESSES[guess], triple: { hero: floats('hero') } });
   solver.iterate(ITERATIONS);
   writeFileSync(at(`solved-${no}.json`), JSON.stringify({ gap: solver.gap(), answers: solver.answers() } satisfies Solved));
-} else await main();
+} else await main(job === 'build');
 
-async function main() {
-  mkdirSync(dir, { recursive: true });
+async function solveAll() {
   // 3 人の取り分の表は、スタックが変わっても同じなので、一度作ったら使い回す
   if (!existsSync(at('hero'))) {
     await Promise.all(Array.from({ length: PARTS }, (_, k) => spawn('triple', k)));
@@ -51,9 +52,17 @@ async function main() {
     for (let k = 1; k < PARTS; k++) floats(`hero-${k}`).forEach((x, i) => { sum[i] += x; });
     writeFileSync(at('hero'), bytes(sum));
   }
-  await Promise.all(TASKS.map((_, n) => spawn('solve', n)));
+  // メモリと CPU を使いすぎないよう、同時に解く数を決めておく
+  const left = TASKS.map((_, n) => n).reverse();
+  await Promise.all(Array.from({ length: AT_ONCE }, async () => { for (let n = left.shift(); n !== undefined; n = left.shift()) await spawn('solve', n); }));
+}
+
+/** build だけなら、前に解いた結果から書き出しだけをやり直す（npm run gen:table build） */
+async function main(onlyBuild: boolean) {
+  mkdirSync(dir, { recursive: true });
+  if (!onlyBuild) await solveAll();
   const all = TASKS.map((t, n) => ({ task: t, ...(JSON.parse(readFileSync(at(`solved-${n}.json`), 'utf8')) as Solved) }));
-  const stacks = [10, 15, 20].map((stack) => build(stack, all.filter((x) => x.task[0] === stack)));
+  const stacks = STACKS.map((stack) => build(stack, all.filter((x) => x.task[0] === stack)));
   const text = JSON.stringify({ ante: 1, stacks });
   writeFileSync(new URL('../src/data/table-preflop.json', import.meta.url), text + '\n');
   console.log(`${(text.length / 1024).toFixed(0)}KB`);
@@ -74,12 +83,15 @@ function build(stack: number, runs: Solved[]) {
     if (kind === 'reshove') return i !== '4' && often(`raise:${i}:${j}`, 'allin');
     return false;
   }).map((a) => ({
-    id: a.id, player: a.player, moves: a.moves,
-    ...(a.moves.includes('raise') && { to: a.id.startsWith('open') ? 2 : threeBet(a.id.split(':').length - 3) }),
+    id: a.id, player: a.player, moves: a.moves, seen: Number(a.seen.toPrecision(3)),
+    ...(a.moves.includes('raise') && { to: a.id.startsWith('open') ? 2 : threeBet(a.id.split(':').length - 3, stack) }),
     freq: a.freq.map(pct), ev: a.ev.map((e) => e.map((x) => Math.round(x * 100) / 100)), reach: pct(a.reach),
     ...(a.equity && { equity: pct(a.equity) }), ...(a.allIn && { folds: pct(a.allIn.folds), called: pct(a.allIn.called) }),
     sure: a.ev.map((e, h) => {
       const losses = solved.map((x) => { const v = x.nodes.get(a.id)!.ev[h]; return v.map((y) => Math.max(...v) - y); });
+      // 深いスタックで「小さいレイズ返しよりオールインがいい」と出る手札は、フロップから先の見積もりしだいなので、採点しない
+      const raise = a.moves.indexOf('raise'), shove = a.moves.indexOf('allin'), best = Math.max(...e);
+      if (stack > 20 && a.id.startsWith('raise') && e[shove] === best && best - e[raise] > FINE && e.every((x, m) => m === shove || x <= e[raise])) return 0;
       return e.every((_, m) => !(losses.some((l) => l[m] <= FINE) && losses.some((l) => l[m] > WRONG))) ? 1 : 0;
     }).join(''),
   }));

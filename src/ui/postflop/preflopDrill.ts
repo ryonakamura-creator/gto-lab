@@ -14,6 +14,8 @@ const BLINDS = [0, 0, 0, 0, 0.5, 1];
 
 export interface TableNode {
   id: string; player: number; moves: string[];
+  /** 普通に配って打ったとき、この場面が起きる確率 */
+  seen: number;
   /** レイズの額（選べるときだけ） */
   to?: number;
   freq: number[][]; ev: number[][]; reach: number[];
@@ -23,7 +25,7 @@ export interface TableData { ante: number; stacks: { stack: number; nodes: Table
 export const loadTable = async (): Promise<TableData> => (await import('../../data/table-preflop.json')).default;
 
 export interface PreflopConditions {
-  /** 0 はおまかせ */
+  /** 0 はおまかせ（10bb は選べる手がオールインだけなので、おまかせでは出さない） */
   stack: number;
   /** 席の番号。-1 はおまかせ */
   seat: number;
@@ -33,30 +35,30 @@ export interface PreflopConditions {
 /** 最初のレイズの額 */
 const OPEN = 2;
 const kindOf = (n: TableNode) => (n.id.startsWith('open') ? 'open' : 'facing');
-/** 場面の形。間にコールした人がいるかどうかも分ける。 */
-const shapeOf = (n: TableNode) => { const at = n.id.split(':'); return `${at[0]}${at.length}`; };
 const matches = (n: TableNode, c: PreflopConditions) => (c.seat < 0 || n.player === c.seat) && (c.kind === 'any' || kindOf(n) === c.kind);
 /** 条件に合う問題があるか（例: BB には、自分から仕掛ける問題がない）。 */
-export const possible = (d: TableData, c: PreflopConditions) => d.stacks.some((s) => (!c.stack || s.stack === c.stack) && s.nodes.some((n) => matches(n, c)));
+export const possible = (d: TableData, c: PreflopConditions) => d.stacks.some((s) => (c.stack ? s.stack === c.stack : s.stack > 10) && s.nodes.some((n) => matches(n, c)));
 
 /** 条件に合う問題を 1 つ作る。 */
 export function preflopQuestion(data: TableData, cond: PreflopConditions, random: () => number, worth: (ev: number[], pot: number, random: () => number) => boolean): Question {
   const pick = <T,>(xs: readonly T[]): T => xs[Math.floor(random() * xs.length)];
-  const stacks = data.stacks.map((s) => ({ stack: s.stack, nodes: s.nodes.filter((n) => matches(n, cond)) })).filter((s) => (!cond.stack || s.stack === cond.stack) && s.nodes.length);
+  const stacks = data.stacks.map((s) => ({ stack: s.stack, nodes: s.nodes.filter((n) => matches(n, cond)) })).filter((s) => (cond.stack ? s.stack === cond.stack : s.stack > 10) && s.nodes.length);
   if (!stacks.length) throw new Error('この条件に合う問題がありません。席か問題の種類を変えてください。');
   const { stack, nodes } = pick(stacks);
-  // 「自分から」と「仕掛けられたら」を半分ずつにし、場面の形もかたよらないようにしてから、席を選ぶ
-  const kind = pick([...new Set(nodes.map(kindOf))]), some = nodes.filter((n) => kindOf(n) === kind);
-  const shape = pick([...new Set(some.map(shapeOf))]), node = pick(some.filter((n) => shapeOf(n) === shape));
+  // 席は同じ回数ずつ。場面は、普通に配って打ったときに起きる割合で選ぶ（オールインは、実際と同じくらいしか出ない）
+  const player = pick([...new Set(nodes.map((n) => n.player))]), some = nodes.filter((n) => n.player === player);
+  const node = some[pickWeighted(some.map((n) => n.seen), random)];
   const weights = Array.from({ length: NUM_CLASSES }, (_, h) => (node.sure[h] === '1' ? node.reach[h] * CLASS_COMBOS[h].length : 0));
   let cls = pickWeighted(weights, random);
-  for (let i = 0; i < 20 && !worth(node.ev[cls], GRADE_POT, random); i++) cls = pickWeighted(weights, random);
+  for (let i = 0; i < 20 && !worth(node.ev[cls], ASK_POT, random); i++) cls = pickWeighted(weights, random);
   const [a, b] = pick(CLASS_COMBOS[cls]);
   return build(data, stack, node, comboIndex(a, b), cls);
 }
 
 /** 損の割合を測るときのポット。レイズの後の、標準的なポット（約 5bb）で統一する。 */
 const GRADE_POT = 5;
+/** 出題する手札を選ぶときの基準。小さくして、考えなくても分かる手札（72o など）を減らす。 */
+const ASK_POT = 2;
 
 function build(data: TableData, stack: number, node: TableNode, combo: number, cls: number): Question {
   const hero = node.player, [what, ...at] = node.id.split(':'), [i, j] = at.map(Number);

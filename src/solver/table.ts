@@ -7,7 +7,7 @@ import type { TripleTable } from './triple';
  *
  * 全員が同時に戦略を直していく CFR で解く。人数が多いとゲーム木が大きくなりすぎるので、次のように簡単にしている。
  * - 最後まで争うのは 3 人まで。4 人目がコールで加わる展開は考えない
- * - レイズ返しは 1 種類の大きさ（5bb、コールした人がいれば 6.5bb）とオールインだけ。その後のレイズはオールインだけ
+ * - レイズ返しは 1 種類の大きさ（threeBet）とオールインだけ。その後のレイズはオールインだけ
  * - レイズが返されたら、そこから新しく加わる人はいない（すでに参加している人だけが答える）
  * - オールインにならずにフロップへ進んだら、そこから先は計算せず、ターンのソルバーで測った式で取り分を見積もる
  * - フォールドした人の手札が、残りのカードに与える影響は、1 人ずつ別々に考える
@@ -16,8 +16,8 @@ import type { TripleTable } from './triple';
 export const SEATS = ['UTG', 'HJ', 'CO', 'BTN', 'SB', 'BB'] as const;
 const SB = 4, BB = 5, SEAT_COUNT = 6;
 const RAISE = 2;
-/** レイズ返し（3ベット）の額。コールした人もいるなら、大きくする */
-export const threeBet = (callers: number) => (callers ? 6.5 : 5);
+/** レイズ返し（3ベット）の額。コールした人がいるときと、スタックが深いときは、大きくする */
+export const threeBet = (callers: number, stack: number) => (stack > 20 ? 6.5 : 5) + (callers ? 1.5 : 0);
 
 /**
  * フロップから先の取り分の見積もり方。勝率どおりの取り分に、「強い手は残りのチップも取れる」分などを足し引きする。
@@ -27,7 +27,7 @@ export interface FlopGuess { scale: number; position: number }
 /** 真ん中の見積もりで出題し、残りの 2 つでも答えが変わらない手札だけを問題にする。 */
 export const FLOP_GUESSES: readonly [FlopGuess, FlopGuess, FlopGuess] = [{ scale: 1, position: 0.04 }, { scale: 0.6, position: 0.03 }, { scale: 1.4, position: 0.08 }];
 /** ターンから先をソルバーで解いて測った値（scripts/measure-postflop.ts）。勝率の差、その 3 乗、打ちやすさの差、ペアかどうかの差にかける。 */
-const MEASURED = [-0.41, 11.6, 0.096, 0.074] as const;
+const MEASURED = [-0.48, 12.3, 0.094, 0.083] as const;
 
 export type TableMove = 'fold' | 'check' | 'call' | 'raise' | 'allin';
 export interface TableConfig {
@@ -103,6 +103,8 @@ export interface NodeAnswer {
   ev: number[][];
   /** この場面まで来る割合（手札の種類ごと、0〜1） */
   reach: number[];
+  /** 普通に配って打ったとき、この場面が起きる確率 */
+  seen: number;
   /** 賭けられている場面での、相手のレンジへの勝率 */
   equity: number[] | null;
   /** オールインしたとき、全員が降りる割合と、コールされたときの勝率 */
@@ -171,7 +173,7 @@ export class TableSolver {
   }
   /** k のレイズ返しに、参加している人（ins）のうち、まだの人（left）が順に答える。誰かがコールしたら、残りの人は降りる */
   private threeBet(ins: number[], k: number, left: number[]): Node {
-    const S = this.config.stack, to = threeBet(ins.length - 1), paid = { ...Object.fromEntries(ins.map((s) => [s, RAISE])), [k]: to };
+    const S = this.config.stack, to = threeBet(ins.length - 1, S), paid = { ...Object.fromEntries(ins.map((s) => [s, RAISE])), [k]: to };
     if (!left.length) return this.end(k, paid);
     const [me, ...rest] = left, id = `${ins.join(':')}:${k}${rest.length || ins.length > 1 ? `:${me}` : ''}`;
     return this.act(`three:${id}`, me, [
@@ -312,7 +314,7 @@ export class TableSolver {
         const allInAt = node.moves.indexOf('allin');
         out.set(node.id, {
           id: node.id, player: p, moves: node.moves,
-          freq: per((h, a) => sigma[a * N + h]), ev: per((h, a) => (values[a][h] - values[0][h]) / here[h]), reach: Array.from(reach[p]),
+          freq: per((h, a) => sigma[a * N + h]), ev: per((h, a) => (values[a][h] - values[0][h]) / here[h]), reach: Array.from(reach[p]), seen: CLASS_COMBOS.reduce((s, c, h) => s + (c.length / 1326) * reach[p][h] * here[h], 0),
           equity: versus && Array.from(versus, (w, h) => w / foes.reduce((m, f) => m * mass[f][h], 1)),
           allIn: allInAt < 0 ? null : this.called(node.next[allInAt], p, reach, mass, here),
         });

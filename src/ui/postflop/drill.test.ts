@@ -68,9 +68,10 @@ describe('ほかの人が 1 人ずつ動く流れ', () => {
   });
 
   it('3 人目のコールの問題が出て、レイズ返しも選べる', async () => {
-    const qs = await take({ stack: 20, kind: 'facing' }, 200);
+    const qs = await take({ stack: 20, kind: 'facing' }, 1000);
+    // 実際の割合どおりなので、めったに出ない（全体の 2〜4%）
     const three = qs.filter((q) => q.steps.some((s) => s.act === 'コール'));
-    expect(three.length).toBeGreaterThan(20);
+    expect(three.length).toBeGreaterThan(10);
     expect(explain(three[0]).join('')).toContain('相手が 2 人いる');
     // 最初のレイズに答える場面では、レイズ返しも選べる
     const first = qs.find((q) => q.steps.filter((s) => s.act !== 'フォールド').length === 1 && q.steps.some((s) => s.act === 'レイズ 2bb'))!;
@@ -79,6 +80,17 @@ describe('ほかの人が 1 人ずつ動く流れ', () => {
     const aces = (await loadTable()).stacks.find((s) => s.stack === 20)!.nodes.find((n) => n.id === 'raise:3:5')!.ev[HAND_CLASSES.findIndex((h) => h.label === 'AA')];
     expect(aces[2]).toBeGreaterThan(Math.max(...aces) - 0.1);
     expect(aces[2]).toBeGreaterThan(aces[1]);
+  });
+});
+
+describe('出題のかたより', () => {
+  it('おまかせでは、オールインされる場面は実際と同じくらいしか出ず、10bb は出ない', async () => {
+    const qs = await take({}, 1000), allIn = qs.filter((q) => q.steps.some((s) => s.act === 'オールイン'));
+    expect(allIn.length / qs.length).toBeLessThan(0.15);
+    expect(qs.some((q) => q.scene.includes('スタック 10bb'))).toBe(false);
+    for (const stack of [15, 20, 30, 40]) expect(qs.filter((q) => q.scene.includes(`スタック ${stack}bb`)).length).toBeGreaterThan(150);
+    // どの席も、同じくらい出る
+    for (const seat of ['UTG', 'HJ', 'CO', 'BTN', 'BB']) expect(qs.filter((q) => q.place === seat).length).toBeGreaterThan(100);
   });
 });
 
