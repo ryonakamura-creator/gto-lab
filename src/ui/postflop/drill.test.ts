@@ -3,7 +3,7 @@ import { COMBO_CARDS } from '../../engine/cards';
 import { COMBO_CLASS } from '../../engine/range';
 import { mulberry32 } from '../../engine/rng';
 import { PostflopSolver, type PostflopConfig } from '../../solver/postflop';
-import { DEFAULTS, addHabit, diagnose, explain, gradeOf, handOf, noHabits, questions, tableAt, worthAsking, type Conditions, type DrillSolver, type Question } from './drill';
+import { DEFAULTS, addHabit, diceChoice, playOn, diagnose, explain, gradeOf, handOf, noHabits, questions, tableAt, worthAsking, type Conditions, type DrillSolver, type Question } from './drill';
 import { STACKS, raiseTo } from '../../solver/sizes';
 import { loadTable } from './preflopDrill';
 
@@ -36,6 +36,20 @@ describe('問題ドリル: 8 人のプリフロップ', () => {
       hand.freq.forEach((f, i) => { if (f > 0.2) expect(gradeOf(q, i).kind).toBe('good'); });
       expect(explain(q).join('')).not.toMatch(/NaN|undefined|Infinity/);
     }
+  });
+
+  it('賭けられた場面では、いつもコールかチェックが選べて、オールインは全部の場面で選べる', async () => {
+    for (const q of await take({}, 1000)) {
+      const kinds = q.view.actions.map((a) => a.kind);
+      if (q.steps.some((s) => s.act !== 'フォールド')) expect(kinds.includes('call') || kinds.includes('check')).toBe(true);
+      const stack = q.seats.find((s) => s.hero)!.left + q.seats.find((s) => s.hero)!.bet;
+      expect(q.view.actions.some((a) => a.allIn && a.to === stack)).toBe(true);
+    }
+  });
+
+  it('レイズの額は、動画にある額か、0.5bb きざみ', async () => {
+    const video = [2.1, 2.3, 10.3];
+    for (const stack of STACKS) for (const n of (await loadTable(stack)).nodes) if (n.to !== undefined && !video.includes(n.to)) expect(n.to * 2).toBe(Math.round(n.to * 2));
   });
 
   it('選んだスタックと席と種類だけが出て、見積もりで答えが変わる手札は出ない', async () => {
@@ -87,6 +101,45 @@ describe('ほかの人が 1 人ずつ動く流れ', () => {
   });
 });
 
+describe('答えた後の続き', () => {
+  it('残りの人が順番に動き、額と手札のつじつまが合い、もう一度番が来たら続きの問題になる', async () => {
+    const random = mulberry32(3);
+    let follows = 0;
+    for (const q of await take({}, 300)) {
+      const me = q.seats.findIndex((s) => s.hero), known = [q.combo, ...q.others.filter((c) => c !== null)].flatMap((c) => COMBO_CARDS[c]);
+      expect(new Set(known).size).toBe(known.length); // 同じカードは 2 枚ない
+      q.seats.forEach((s, i) => expect(q.others[i] === null).toBe(s.hero || s.folded));
+      q.view.actions.forEach((a, choice) => {
+        const after = playOn(q, choice, random), { seats, pot } = tableAt(q, q.steps.length, after.steps);
+        expect(after.steps[0]).toMatchObject({ seat: me, bet: a.to });
+        expect(pot).toBeCloseTo(seats.reduce((s, x) => s + x.bet, 0) + 1);
+        expect(seats.every((s) => s.left >= 0)).toBe(true);
+        expect(after.text).toMatch(/。$/);
+        if (after.follow) {
+          follows++;
+          expect(after.follow.combo).toBe(q.combo);
+          // GTO なら選ばない手で続きに来ても、採点と説明ができる
+          const hand = handOf(after.follow);
+          expect(hand.freq.reduce((x, y) => x + y, 0)).toBeCloseTo(1, 1);
+          hand.freq.forEach((f, i) => { if (f > 0.2) expect(gradeOf(after.follow!, i).kind).toBe('good'); });
+          expect(explain(after.follow).join('')).not.toMatch(/NaN|undefined|Infinity/);
+          expect(after.follow.steps).toEqual([...q.steps, ...after.steps]);
+          expect(after.follow.view.pot).toBeCloseTo(pot);
+        } else if (/フロップへ|勝負です|全員が降りて/.test(after.text)) {
+          // 終わったときは、残った全員が同じ額を出している
+          expect(new Set(seats.filter((s) => !s.folded).map((s) => s.bet)).size).toBe(1);
+        }
+      });
+    }
+    expect(follows).toBeGreaterThan(20);
+  });
+
+  it('乱数は、小さいと弱い手、大きいと攻める手を選ぶ', () => {
+    expect([1, 20, 21, 70, 71, 100].map((n) => diceChoice([0.2, 0.5, 0.3], n))).toEqual([0, 0, 1, 1, 2, 2]);
+    expect(diceChoice([0, 1, 0], 100)).toBe(1);
+  });
+});
+
 describe('出題のかたより', () => {
   it('おまかせでは、オールインされる場面は実際と同じくらいしか出ず、動画と同じ 6 つのスタックが出る', async () => {
     const qs = await take({}, 1000), allIn = qs.filter((q) => q.steps.some((s) => s.act === 'オールイン'));
@@ -104,7 +157,7 @@ describe('GTO Wizard の設定に合わせた額', () => {
     expect(raiseTo(12, 4, 1, 5, 0)).toBe(3.5); // CO のリンプに BTN がレイズ
     expect(await at(20, 'raise:0:6')).toEqual({ moves: ['fold', 'call', 'raise', 'allin'], to: 5.5 });
     expect((await at(30, 'open:0')).to).toBe(2.1);
-    expect(await at(30, 'open:6')).toEqual({ moves: ['fold', 'call', 'raise'], to: 3.5 });
+    expect(await at(30, 'open:6')).toEqual({ moves: ['fold', 'call', 'raise', 'allin'], to: 3.5 });
     expect((await at(40, 'open:3')).to).toBe(2.3);
     expect((await at(60, 'raise:2:4')).to).toBe(7.5);
     expect((await at(60, 'raise:2:7')).to).toBe(10.3);

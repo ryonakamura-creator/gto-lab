@@ -48,6 +48,20 @@ describe('問題ドリルの画面', () => {
     expect(document.querySelectorAll('.pf-choice').length).toBeGreaterThan(1);
   });
 
+  it('答えると、残りの人が動いてから、手札が開く', async () => {
+    render(<DrillView />);
+    fireEvent.click(button('1 人ずつ動く'));
+    fireEvent.click(button('UTG'));
+    fireEvent.click(button('始める'));
+    await screen.findByText('の番', { exact: false });
+    const faces = () => document.querySelectorAll('.pcard:not(.back)').length;
+    expect(faces()).toBe(2);
+    fireEvent.click(document.querySelectorAll('.pf-choice')[1]);
+    expect(faces()).toBe(2);
+    await waitFor(() => expect(document.querySelector('.drill-after')!.textContent).not.toContain('動いています'), { timeout: 6000 });
+    expect(screen.getByRole('list', { name: 'ここまでの流れ' }).children.length).toBeGreaterThan(1);
+  }, 10_000);
+
   it('問題がない条件では始められず、計算の失敗は画面で知らせる', async () => {
     render(<DrillView />);
     fireEvent.click(button('BB'));

@@ -50,15 +50,15 @@ export function actionLabel(a: PostflopAction): string {
   return a.allIn ? `オールイン ${bb(a.to)}` : `${a.kind === 'bet' ? 'ベット' : 'レイズ'} ${bb(a.to)}`;
 }
 
-const AGGRESSIVE = ['#e9a23b', '#e76624', '#c73a3a'];
-/** 選択肢の色。降りる = 灰、チェックとコール = 緑、賭ける = 大きいほど赤い。 */
+const AGGRESSIVE = ['#e9a23b', '#e76624', '#c93a3a'];
+/** 選択肢の色。降りる = 青、チェックとコール = 緑、賭ける = 大きいほど赤く、オールインは紺。ドリルのボタンの色とそろえている。 */
 export function actionColors(actions: PostflopAction[]): string[] {
-  const bets = actions.filter((a) => a.kind === 'bet' || a.kind === 'raise').length;
-  let i = 0;
+  const bets = actions.filter((a) => (a.kind === 'bet' || a.kind === 'raise') && !a.allIn).length;
+  let i = 3 - Math.min(3, bets);
   return actions.map((a) => {
-    if (a.kind === 'fold') return '#69707d';
-    if (a.kind === 'check' || a.kind === 'call') return '#23854a';
-    return bets === 1 ? AGGRESSIVE[1] : AGGRESSIVE[Math.min(i++, AGGRESSIVE.length - 1)];
+    if (a.kind === 'fold') return '#3f6fb5';
+    if (a.kind === 'check' || a.kind === 'call') return '#23804a';
+    return a.allIn ? '#1d3a7a' : AGGRESSIVE[Math.min(i++, 2)];
   });
 }
 

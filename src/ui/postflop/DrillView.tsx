@@ -4,13 +4,13 @@ import { COMBO_CLASS, HAND_CLASSES } from '../../engine/range';
 import { postflopDrill } from '../../workers/client';
 import { Term } from '../Term';
 import { DrillTable } from './DrillTable';
-import { DEFAULTS, addHabit, diagnose, explain, gradeOf, handOf, noHabits, questions, type Conditions, type Habits, type Question } from './drill';
-import { PRESETS, actionLabel, bb, classCells, type Grade } from './model';
+import { DEFAULTS, addHabit, diagnose, diceChoice, explain, gradeOf, handOf, noHabits, playOn, questions, type After, type Conditions, type Habits, type Question } from './drill';
+import { PRESETS, actionColors, actionLabel, bb, classCells, type Grade } from './model';
 import { BB, SB, STACKS, canOpenShove } from '../../solver/sizes';
 import { SEAT_NAMES } from './preflopDrill';
 import { ComboTable, StrategyGrid } from './StrategyGrid';
 
-interface Answered { q: Question; choice: number; grade: Grade }
+interface Answered { q: Question; choice: number; grade: Grade; after: After }
 
 const HABITS_KEY = 'gto-lab:drill-habits';
 const COND_KEY = 'gto-lab:drill-conditions-8';
@@ -36,6 +36,8 @@ export function DrillView() {
   const [q, setQ] = useState<Question | null>(null);
   /** ほかの人の行動を、何回目まで見せたか */
   const [at, setAt] = useState(0);
+  /** 答えた後の行動を、何回目まで見せたか */
+  const [more, setMore] = useState(0);
   const [answered, setAnswered] = useState<Answered[]>([]);
   const [total, setTotal] = useState(0);
   const [retry, setRetry] = useState(false);
@@ -54,6 +56,7 @@ export function DrillView() {
   const last = answered.at(-1);
   const answer = q && last?.q === q ? last : null;
 
+  const over = !!answer && more >= answer.after.steps.length;
   const waiting = !!q && at < q.steps.length;
   // 1 人ずつ動かす。フォールドは短く、賭けた行動は長めに見せる
   useEffect(() => {
@@ -61,6 +64,12 @@ export function DrillView() {
     const before = q.steps[at - 1], timer = setTimeout(() => setAt(at + 1), !before || before.act === 'フォールド' ? 200 : 550);
     return () => clearTimeout(timer);
   }, [q, at]);
+  // 答えた後も、残りの人が 1 人ずつ動く。最後に手札を開く
+  useEffect(() => {
+    if (!answer || more >= answer.after.steps.length) return;
+    const timer = setTimeout(() => setMore(more + 1), answer.after.steps[more - 1]?.act === 'フォールド' ? 200 : 550);
+    return () => clearTimeout(timer);
+  }, [answer, more]);
   // 席と選択肢が 1 画面に入る位置まで動かす（縦に広い画面では、動かさなくても入る）
   const head = useRef<HTMLDivElement>(null);
   useEffect(() => { if (q && (window.innerWidth <= 720 || window.innerHeight < 900)) head.current?.scrollIntoView?.({ block: 'start' }); }, [q]);
@@ -105,13 +114,21 @@ export function DrillView() {
 
   const choose = (choice: number) => {
     if (!q || answer || waiting) return;
-    setAnswered((xs) => [...xs, { q, choice, grade: gradeOf(q, choice) }]);
+    const after = playOn(q, choice, Math.random);
+    setAnswered((xs) => [...xs, { q, choice, grade: gradeOf(q, choice), after }]);
+    setMore(cond.flow === 'step' ? 1 : after.steps.length);
     setSelected(COMBO_CLASS[q.combo]);
     // 解き直しは答えを知っているので、クセには数えない
     if (!retry) setHabits((h) => addHabit(h, q, choice));
   };
   const quit = () => { run.current++; setQ(null); setPhase(answered.length ? 'result' : 'setup'); };
-  const next = () => { if (answered.length >= total) { setQ(null); setPhase('result'); } else void show(run.current); };
+  /** 同じハンドでもう一度番が来たら、続きを次の問題にする（解き直しは、間違えた問題だけを出す） */
+  const follow = !retry && answered.length < total ? answer?.after.follow : null;
+  const next = () => {
+    if (answered.length >= total) { setQ(null); setPhase('result'); }
+    else if (follow) { setSelected(undefined); setAt(follow.steps.length); setQ(follow); }
+    else void show(run.current);
+  };
 
   // キーボード: 数字で選び、Enter か Space で次へ（ボタンを選んでいるときの Enter は、そのボタンに任せる）
   const keys = useRef({ choose, next, skip, waiting, q, answer });
@@ -221,6 +238,8 @@ export function DrillView() {
 
   const no = answered.length + (answer ? 0 : 1);
   const cells = answer ? classCells(answer.q.view) : [];
+  const pick = answer ? handOf(answer.q) : null, dice = answer && pick ? diceChoice(pick.freq, answer.q.dice) : 0;
+  const colors = q ? actionColors(q.view.actions) : [];
   const cell = selected === undefined ? null : cells[selected];
   return (
     <div className="stack">
@@ -231,26 +250,29 @@ export function DrillView() {
         {error && <div className="row"><p className="error" role="alert">{error}</p><button className="btn secondary" onClick={() => setPhase('setup')}>条件の画面に戻る</button></div>}
         {q && (
           <>
-            <p className="sub" style={{ margin: '14px 0 10px' }}>{q.scene} ・ あなたは <b>{q.place}</b>{!waiting && q.view.toCall > 0 && ` ・ コールに ${bb(q.view.toCall)}`}</p>
+            <p className="sub" style={{ margin: '14px 0 10px' }}>{q.scene} ・ あなたは <b>{q.place}</b>{!waiting && q.view.toCall > 0 && ` ・ コールに ${bb(q.view.toCall)}`}{!waiting && <span className="dice" title="混ぜて打つ手札で、どれを選ぶかを決める乱数（1〜100）。大きいほど、攻める手を選びます"> ・ 乱数 {q.dice}</span>}</p>
             <ol className="drill-flow" aria-label="ここまでの流れ">
               {q.steps.slice(0, at + 1).map((s, i) => <li key={i} className={`${i === at ? 'now' : ''}${s.act === 'フォールド' ? ' fold' : ''}`}><b>{q.seats[s.seat].hero ? 'あなた' : q.seats[s.seat].name}</b> {i < at ? s.act : '…'}</li>)}
-              {!waiting && <li className="now"><b>あなた</b> {answer ? actionLabel(q.view.actions[answer.choice]) : 'の番'}</li>}
+              {!waiting && !answer && <li className="now"><b>あなた</b> の番</li>}
+              {answer?.after.steps.slice(0, more).map((s, i) => <li key={`a${i}`} className={`${i === more - 1 ? 'now' : ''}${s.act === 'フォールド' ? ' fold' : ''}`}><b>{q.seats[s.seat].hero ? 'あなた' : q.seats[s.seat].name}</b> {s.act}</li>)}
             </ol>
-            <DrillTable q={q} at={at} mine={answer ? actionLabel(q.view.actions[answer.choice]) : undefined} />
-            <div className="row drill-choices">
+            <DrillTable q={q} at={at} after={answer?.after.steps.slice(0, more)} open={over} />
+            <div className={`drill-choices n${waiting ? 1 : q.view.actions.length}`}>
               {waiting ? <button className="btn secondary" onClick={skip}>自分の番までとばす</button> : q.view.actions.map((a, i) => (
                 <button key={i} className={`btn pf-choice${!answer ? ` act-${a.allIn && a.kind !== 'call' ? 'allin' : a.kind}` : i === answer.grade.bestId || (i === answer.choice && answer.grade.kind === 'good') ? ' good-btn' : i === answer.choice ? ' bad-btn' : ' secondary'}`} disabled={!!answer} onClick={() => choose(i)}>
-                  {actionLabel(a)}{answer && <span className="ev-chip">{Math.round(handOf(q).freq[i] * 100)}%・{handOf(q).ev[i].toFixed(2)}</span>}
+                  {actionLabel(a)}{answer && <span className="ev-chip">{Math.round(handOf(q).freq[i] * 100)}%・EV {handOf(q).ev[i].toFixed(2)}</span>}
                 </button>
               ))}
             </div>
+            {pick && <div className="drill-mix" aria-hidden="true">{pick.freq.map((f, i) => <i key={i} style={{ width: `${f * 100}%`, background: colors[i] }} />)}</div>}
             {answer && (
               <div ref={feedback} className={`feedback ${answer.grade.kind}`} style={{ marginTop: 14 }} role="status">
                 <div className="title">{VERDICT[answer.grade.kind]}</div>
                 <div>{answer.choice === answer.grade.bestId ? '一番いい手です。' : answer.grade.loss < 0.005 ? '一番いい手と EV が同じです。' : `一番いい「${actionLabel(q.view.actions[answer.grade.bestId])}」より ${answer.grade.loss.toFixed(2)}bb${q.pre ? ' ' : `（ポットの ${(answer.grade.share * 100).toFixed(1)}%）`}少ない手です。${answer.grade.kind === 'good' ? 'この差は計算の誤差の範囲とみなします。' : ''}`}</div>
                 <ul className="drill-why" aria-label="理由">{explain(q).map((t) => <li key={t}>{t}</li>)}</ul>
-                <button className="btn" style={{ marginTop: 12 }} onClick={next}>{answered.length >= total ? '結果を見る' : '次の問題'}</button>
-                <div className="hint" style={{ marginTop: 8 }}>ボタンの数字は、GTO がその手を選ぶ割合と EV（bb）です。</div>
+                {answer.after.text && <p className="drill-after">{over ? answer.after.text : 'ほかの人が動いています…'}</p>}
+                <button className="btn" style={{ marginTop: 12 }} onClick={next}>{answered.length >= total ? '結果を見る' : follow ? 'このハンドの続きへ' : '次の問題'}</button>
+                <div className="hint" style={{ marginTop: 8 }}>ボタンの数字は、GTO がその手を選ぶ割合と EV（bb）です。{pick && Math.max(...pick.freq) < 0.85 && ` 乱数 ${q.dice} のとおりに混ぜるなら、「${actionLabel(q.view.actions[dice])}」を選びます（数が大きいほど攻める手）。`}</div>
               </div>
             )}
           </>

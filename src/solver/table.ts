@@ -9,6 +9,8 @@ import type { TripleTable } from './triple';
  * 全員が同時に戦略を直していく CFR で解く。人数が多いとゲーム木が大きくなりすぎるので、次のように簡単にしている。
  * - 最後まで争うのは 3 人まで。4 人目がコールで加わる展開は考えない
  * - レイズの大きさは、場面ごとに 1 種類とオールインだけ。5 回目のレイズはオールインだけ
+ * - 深いスタックでのいきなりのオールインは、使わない手とみなす（割合は 0%）。選んだときの EV だけは、損の少ない手札ほどオールインしやすいと思って相手が答えるものとして計算する
+ * - ほとんど選ばれない行動の先でも答えが決まるように、全員が、ときどき（1% まで）間違えると考える。損の小さい間違いほど起きやすい
  * - レイズが返されたら、そこから新しく加わる人はいない（すでに参加している人だけが答える）
  * - オールインにならずにフロップへ進んだら、そこから先は計算せず、ターンのソルバーで測った式で取り分を見積もる
  * - フォールドした人の手札が、残りのカードに与える影響は、1 人ずつ別々に考える
@@ -44,7 +46,7 @@ export interface TableConfig {
 /** 誰が、いくらまで出したか */
 type Bet = [seat: number, to: number];
 interface Spot { player: number; /** ここまでの、フォールド以外の行動（順番どおり） */ line: Bet[]; /** 争っている相手 */ foes: number[]; /** レイズの額 */ to?: number }
-interface ActNode extends Spot { type: 'act'; id: string; moves: TableMove[]; next: Node[]; regret: Float64Array; sum: Float64Array }
+interface ActNode extends Spot { type: 'act'; id: string; moves: TableMove[]; /** 使わずに、EV だけを計算する選択肢の番号（なければ -1） */ probe: number; next: Node[]; regret: Float64Array; sum: Float64Array; /** 手札ごとの、間違えてその選択肢を選ぶ割合（probe だけは、その行動をした人が持っていそうな手札の重み） */ slip: Float64Array }
 interface EndNode { type: 'end'; winner: number; paid: number[] }
 /** 2 人か 3 人で最後まで争う */
 interface DuelNode { type: 'duel'; ins: number[]; paid: number[]; allIn: boolean }
@@ -92,11 +94,13 @@ const MASS_T = transpose(MASS), WIN_T = transpose(WIN);
 
 /** フロップから先の順番（SB が最初） */
 const later = (s: number) => (s + 2) % SEAT_COUNT;
+/** 間違える割合の上限と、損（bb）がこれだけ増えるごとに約 1/3 に減る幅 */
+const SLIP = 0.01, SLIP_WIDTH = 0.25;
 /** 相手 2 人がそろってここまで来る確率がこれより小さい手札の組は、0 とみなす */
 const TINY = 1e-6;
 
 export interface NodeAnswer extends Spot {
-  id: string; moves: TableMove[];
+  id: string; moves: TableMove[]; probe: number;
   /** 選択肢ごとの、次の場面（そこでハンドが決まるなら null） */
   next: (string | null)[];
   /** [手札の種類][選択肢] */
@@ -129,9 +133,10 @@ export class TableSolver {
   }
 
   // ---- ゲーム木 ----
-  private act(id: string, spot: Spot, options: ([TableMove, () => Node] | false)[]): ActNode {
+  private act(id: string, spot: Spot, options: ([move: TableMove, next: () => Node, probe?: boolean] | false)[]): ActNode {
     const real = options.filter((o) => o !== false), k = real.length;
-    const node: ActNode = { type: 'act', id, ...spot, moves: real.map((o) => o[0]), next: [], regret: new Float64Array(k * N), sum: new Float64Array(k * N) };
+    const node: ActNode = { type: 'act', id, ...spot, moves: real.map((o) => o[0]), probe: real.findIndex((o) => o[2]), next: [], regret: new Float64Array(k * N), sum: new Float64Array(k * N), slip: new Float64Array(k * N) };
+    if (node.probe >= 0) node.slip.fill(1, node.probe * N, (node.probe + 1) * N);
     this.nodes.push(node);
     node.next = real.map((o) => o[1]());
     return node;
@@ -149,7 +154,7 @@ export class TableSolver {
       ['fold', () => this.unopened(i + 1)],
       small && canLimp(stack, i) && ['call', () => this.entered([i], i + 1, 1)],
       small && ['raise', () => this.entered([i], i + 1, to)],
-      (!small || canOpenShove(stack)) && ['allin', () => this.shoved([i], i + 1)],
+      ['allin', () => this.shoved([i], i + 1), small && !canOpenShove(stack)],
     ]);
   }
   private get most() { return this.config.triple ? 3 : 2; }
@@ -170,7 +175,7 @@ export class TableSolver {
       free ? ['check', () => this.duel([...ins, BB], line)] : ['fold', () => this.entered(ins, k + 1, open)],
       !free && ins.length < room && ['call', () => this.entered([...ins, k], k + 1, open)],
       to > 0 && ['raise', () => this.reraised(ins, k, open, to, ins)],
-      canShove(stack) && ['allin', () => this.answer(ins, open, [k], ins)],
+      ['allin', () => this.answer(ins, open, [k], ins), to > 0 && !canShove(stack)],
     ]);
   }
   /** k のレイズ返し（to まで）に、参加している人（ins）のうち、まだの人（left）が順に答える。誰かがコールしたら、残りの人は降りる */
@@ -190,7 +195,7 @@ export class TableSolver {
       ['fold', () => this.reraised(ins, k, open, to, rest)],
       ['call', () => this.duel([me, k], [...line, [me, to]])],
       four > 0 && ['raise', back(four, 'four')],
-      !four && ['allin', back(S, 'jam')],
+      ['allin', back(S, 'jam'), four > 0],
     ]);
   }
   /** 参加している人（ins）のうち、まだの人（left）が、オールイン（all の最初の人）に順に答える */
@@ -240,13 +245,42 @@ export class TableSolver {
   }
 
   private strategy(node: ActNode, src: Float64Array): Float64Array {
-    const k = node.moves.length, out = new Float64Array(k * N);
+    const k = node.moves.length, out = new Float64Array(k * N), use = node.moves.map((_, a) => a).filter((a) => a !== node.probe);
     for (let h = 0; h < N; h++) {
       let total = 0;
-      for (let a = 0; a < k; a++) total += Math.max(0, src[a * N + h]);
-      for (let a = 0; a < k; a++) out[a * N + h] = total > 0 ? Math.max(0, src[a * N + h]) / total : 1 / k;
+      for (const a of use) total += Math.max(0, src[a * N + h]);
+      for (const a of use) out[a * N + h] = total > 0 ? Math.max(0, src[a * N + h]) / total : 1 / use.length;
     }
     return out;
+  }
+
+  /** ほかの人から見た行動の割合。ときどき間違える分を足す。 */
+  private slipped(node: ActNode, sigma: Float64Array): Float64Array {
+    const k = node.moves.length, out = new Float64Array(k * N);
+    for (let h = 0; h < N; h++) {
+      let total = 1;
+      for (let a = 0; a < k; a++) if (a !== node.probe) total += node.slip[a * N + h];
+      for (let a = 0; a < k; a++) if (a !== node.probe) out[a * N + h] = (sigma[a * N + h] + node.slip[a * N + h]) / total;
+    }
+    return out;
+  }
+  /**
+   * p の手札ごとの、ほかの全員がここまで来る確率。
+   * 後悔の量をこれで割ると、めったに来ない場面でも同じ速さで学び直せる。割らないと、最初の数回の大きな値がいつまでも残り、雑な答えのまま固まる。
+   */
+  private chance(p: number, mass: Float64Array[]): Float64Array {
+    return new Float64Array(N).map((_, h) => { let x = 1; for (let s = 0; s < SEAT_COUNT; s++) if (s !== p) x *= mass[s][h]; return Math.max(x, 1e-12); });
+  }
+  private learnSlip(node: ActNode, values: Float64Array[], here: Float64Array): void {
+    for (let h = 0; h < N; h++) {
+      let best = -Infinity;
+      values.forEach((v, a) => { if (a !== node.probe) best = Math.max(best, v[h]); });
+      values.forEach((v, a) => {
+        const x = a * N + h, loss = (best - v[h]) / here[h] / SLIP_WIDTH;
+        // 相手の答えと互いに影響しあうので、少しずつ動かす
+        node.slip[x] = a === node.probe ? 0.8 * node.slip[x] + 0.2 * Math.exp(Math.min(5, -loss)) : SLIP * Math.exp(-loss);
+      });
+    }
   }
 
   /** 手札ごとの、p の価値（相手がここまで来る確率を掛けた bb）。mass[q] は、p の手札ごとの、q がここまで来る確率。 */
@@ -266,26 +300,28 @@ export class TableSolver {
       }
       return out;
     }
-    const k = node.moves.length, me = node.player;
-    const sigma = this.strategy(node, mode === 'train' ? node.regret : node.sum);
+    const { probe, player: me } = node, used = node.moves.map((_, a) => a).filter((a) => a !== probe);
+    const sigma = this.strategy(node, mode === 'train' ? node.regret : node.sum), acts = me === p ? sigma : this.slipped(node, sigma);
     const values = node.next.map((child, a) => {
       const r = reach.slice(), m = mass.slice();
-      r[me] = reach[me].map((x, h) => x * sigma[a * N + h]);
+      r[me] = reach[me].map((x, h) => x * (a === probe ? node.slip : acts)[a * N + h]);
       if (me !== p) m[me] = times(MASS_T, r[me]);
       return this.walk(child, p, r, m, mode, visit);
     });
-    if (me !== p) { for (const v of values) for (let h = 0; h < N; h++) out[h] += v[h]; return out; }
+    if (me !== p) { for (const a of used) for (let h = 0; h < N; h++) out[h] += values[a][h]; return out; }
     visit?.(node, values, mass, reach);
     for (let h = 0; h < N; h++) {
-      if (mode === 'best') out[h] = Math.max(...values.map((v) => v[h]));
-      else for (let a = 0; a < k; a++) out[h] += sigma[a * N + h] * values[a][h];
+      if (mode === 'best') out[h] = Math.max(...used.map((a) => values[a][h]));
+      else for (const a of used) out[h] += sigma[a * N + h] * values[a][h];
     }
     if (mode === 'train') {
+      const here = this.config.small ? this.chance(p, mass) : null;
+      if (here) this.learnSlip(node, values, here);
       const pos = this.t ** 1.5 / (this.t ** 1.5 + 1), avg = (this.t / (this.t + 1)) ** 2;
-      for (let a = 0; a < k; a++) for (let h = 0; h < N; h++) {
-        const x = a * N + h, r = node.regret[x] + values[a][h] - out[h];
+      for (const a of used) for (let h = 0; h < N; h++) {
+        const x = a * N + h, r = node.regret[x] + (values[a][h] - out[h]) / (here ? here[h] : 1);
         node.regret[x] = r * (r > 0 ? pos : 0.5);
-        node.sum[x] = (node.sum[x] + reach[p][h] * sigma[x]) * avg;
+        node.sum[x] = (node.sum[x] + (reach[p][h] + (here ? 0.01 : 0)) * sigma[x]) * avg;
       }
     }
     return out;
@@ -321,7 +357,7 @@ export class TableSolver {
         const { foes, line, to } = node, versus = foes.length ? this.won(foes, p, reach, mass, 0) : null;
         const allInAt = node.moves.indexOf('allin');
         out.set(node.id, {
-          id: node.id, player: p, moves: node.moves, next: node.next.map((n) => (n.type === 'act' ? n.id : null)), line, foes, to,
+          id: node.id, player: p, moves: node.moves, probe: node.probe, next: node.next.map((n) => (n.type === 'act' ? n.id : null)), line, foes, to,
           freq: per((h, a) => sigma[a * N + h]), ev: per((h, a) => (values[a][h] - values[0][h]) / here[h]), reach: Array.from(reach[p]), seen: CLASS_COMBOS.reduce((s, c, h) => s + (c.length / 1326) * reach[p][h] * here[h], 0),
           equity: versus && Array.from(versus, (w, h) => w / foes.reduce((m, f) => m * mass[f][h], 1)),
           allIn: allInAt < 0 ? null : this.called(node.next[allInAt], p, reach, mass, here),
@@ -334,7 +370,7 @@ export class TableSolver {
     const folds = new Float64Array(N), win = new Float64Array(N);
     const go = (n: Node, r: Float64Array[], m: Float64Array[]) => {
       if (n.type === 'act') {
-        const sigma = this.strategy(n, n.sum);
+        const sigma = this.slipped(n, this.strategy(n, n.sum));
         n.next.forEach((child, a) => {
           const r2 = r.slice(), m2 = m.slice();
           r2[n.player] = r[n.player].map((x, h) => x * sigma[a * N + h]);
