@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { COMBO_CARDS } from '../../engine/cards';
-import { COMBO_CLASS, HAND_CLASSES } from '../../engine/range';
+import { COMBO_CLASS } from '../../engine/range';
 import { mulberry32 } from '../../engine/rng';
 import { PostflopSolver, type PostflopConfig } from '../../solver/postflop';
 import { DEFAULTS, addHabit, diagnose, explain, gradeOf, handOf, noHabits, questions, tableAt, worthAsking, type Conditions, type DrillSolver, type Question } from './drill';
-import { loadTable, possible } from './preflopDrill';
+import { STACKS, raiseTo } from '../../solver/sizes';
+import { loadTable } from './preflopDrill';
 
 /** ワーカーの代わりに、その場で計算する */
 const local = (): DrillSolver => {
@@ -21,14 +22,14 @@ async function take(cond: Partial<Conditions>, n: number, seed = 1): Promise<Que
   return out;
 }
 
-describe('問題ドリル: 6 人のプリフロップ', () => {
+describe('問題ドリル: 8 人のプリフロップ', () => {
   it('どの場面でも、席・ポット・手札がつじつまの合う形で出る', async () => {
     for (const q of await take({}, 300)) {
       const bets = q.seats.reduce((s, x) => s + x.bet, 0);
       expect(q.view.pot).toBeCloseTo(bets + 1); // BB のアンティ
       expect(q.seats.filter((s) => s.hero)).toHaveLength(1);
       expect(q.seats.find((s) => s.hero)!.folded).toBe(false);
-      expect(q.view.toCall).toBeCloseTo(q.kind === 'open' ? 0 : Math.max(...q.seats.map((s) => s.bet)) - q.seats.find((s) => s.hero)!.bet);
+      expect(q.view.toCall).toBeCloseTo(q.view.actions.some((a) => a.kind === 'call') ? Math.max(...q.seats.map((s) => s.bet)) - q.seats.find((s) => s.hero)!.bet : 0);
       const hand = handOf(q);
       expect(hand.freq.reduce((a, b) => a + b, 0)).toBeCloseTo(1, 1);
       // GTO がよく選ぶ手は、いつも正解になる
@@ -38,16 +39,15 @@ describe('問題ドリル: 6 人のプリフロップ', () => {
   });
 
   it('選んだスタックと席と種類だけが出て、見積もりで答えが変わる手札は出ない', async () => {
-    const data = await loadTable();
-    for (const q of await take({ stack: 20, seat: 5 }, 100)) {
+    const { nodes } = await loadTable(20);
+    for (const q of await take({ stack: 20, seat: 7 }, 100)) {
       expect(q.scene).toContain('スタック 20bb');
       expect(q.place).toBe('BB');
-      const foes = q.seats.flatMap((s, i) => (!s.hero && !s.folded ? [i] : [])), allIn = foes.some((i) => q.seats[i].act === 'オールイン');
-      const node = data.stacks.find((s) => s.stack === 20)!.nodes.find((n) => n.id === `${allIn ? 'shove' : 'raise'}:${foes.join(':')}:5`)!;
+      const line = q.steps.filter((s) => s.act !== 'フォールド').map((s) => [s.seat, s.bet]);
+      const node = nodes.find((n) => n.player === 7 && JSON.stringify(n.line) === JSON.stringify(line))!;
       expect(node.sure[COMBO_CLASS[q.combo]]).toBe('1');
     }
-    expect(possible(data, { stack: 20, seat: 5, kind: 'open' })).toBe(false);
-    await expect(take({ stack: 20, seat: 5, kind: 'open' }, 1)).rejects.toThrow('この条件に合う問題がありません');
+    await expect(take({ stack: 20, seat: 7, kind: 'open' }, 1)).rejects.toThrow('この条件に合う問題がありません');
   });
 });
 
@@ -59,7 +59,12 @@ describe('ほかの人が 1 人ずつ動く流れ', () => {
       expect(begin.seats.some((s) => s.folded || s.act)).toBe(false);
       expect(end.seats).toEqual(q.seats);
       expect(end.pot).toBeCloseTo(q.view.pot);
-      q.steps.forEach((s, i) => { if (i) expect(s.seat).toBe(q.steps[i - 1].seat + 1); });
+      // 降りた人をとばして、席の順に回る
+      const out = new Set<number>();
+      q.steps.forEach((s, i) => {
+        if (i) { let next = (q.steps[i - 1].seat + 1) % 8; while (out.has(next)) next = (next + 1) % 8; expect(s.seat).toBe(next); }
+        if (s.act === 'フォールド') out.add(s.seat);
+      });
       for (let n = 0; n <= q.steps.length; n++) {
         const { seats, pot } = tableAt(q, n);
         expect(pot).toBeCloseTo(seats.reduce((a, s) => a + s.bet, 0) + 1);
@@ -70,27 +75,41 @@ describe('ほかの人が 1 人ずつ動く流れ', () => {
   it('3 人目のコールの問題が出て、レイズ返しも選べる', async () => {
     const qs = await take({ stack: 20, kind: 'facing' }, 1000);
     // 実際の割合どおりなので、めったに出ない（全体の 2〜4%）
-    const three = qs.filter((q) => q.steps.some((s) => s.act === 'コール'));
+    const three = qs.filter((q) => q.steps.some((s, i) => s.act === 'コール' && q.steps.slice(0, i).some((x) => x.act === 'レイズ 2bb')) && q.steps.at(-1)!.act !== 'オールイン' && !q.steps.some((s) => q.seats[s.seat].hero));
     expect(three.length).toBeGreaterThan(10);
     expect(explain(three[0]).join('')).toContain('相手が 2 人いる');
     // 最初のレイズに答える場面では、レイズ返しも選べる
-    const first = qs.find((q) => q.steps.filter((s) => s.act !== 'フォールド').length === 1 && q.steps.some((s) => s.act === 'レイズ 2bb'))!;
+    const first = qs.find((q) => q.place === 'BTN' && q.steps.filter((s) => s.act !== 'フォールド').length === 1 && q.steps.some((s) => s.act === 'レイズ 2bb'))!;
     expect(first.view.actions.map((a) => a.to)).toEqual([first.view.actions[0].to, 2, 5, 20]);
-    // 強い手の小さいレイズ返しは、オールインとほぼ同じ得なので、不正解にしない
-    const aces = (await loadTable()).stacks.find((s) => s.stack === 20)!.nodes.find((n) => n.id === 'raise:3:5')!.ev[HAND_CLASSES.findIndex((h) => h.label === 'AA')];
-    expect(aces[2]).toBeGreaterThan(Math.max(...aces) - 0.1);
-    expect(aces[2]).toBeGreaterThan(aces[1]);
+    // 小さいレイズ返しとオールインの差は見積もりしだいなので、オールインだけを正解にする手札は出題しない
+    for (const n of (await loadTable(20)).nodes.filter((x) => x.id.startsWith('raise') && x.moves.length === 4))
+      n.ev.forEach((e, h) => { if (n.sure[h] === '1' && e[2] > Math.max(e[0], e[1])) expect(e[3] - e[2]).toBeLessThan(0.115); });
   });
 });
 
 describe('出題のかたより', () => {
-  it('おまかせでは、オールインされる場面は実際と同じくらいしか出ず、10bb は出ない', async () => {
+  it('おまかせでは、オールインされる場面は実際と同じくらいしか出ず、動画と同じ 6 つのスタックが出る', async () => {
     const qs = await take({}, 1000), allIn = qs.filter((q) => q.steps.some((s) => s.act === 'オールイン'));
     expect(allIn.length / qs.length).toBeLessThan(0.15);
-    expect(qs.some((q) => q.scene.includes('スタック 10bb'))).toBe(false);
-    for (const stack of [15, 20, 30, 40]) expect(qs.filter((q) => q.scene.includes(`スタック ${stack}bb`)).length).toBeGreaterThan(150);
+    for (const stack of STACKS) expect(qs.filter((q) => q.scene.includes(`スタック ${stack}bb`)).length).toBeGreaterThan(100);
     // どの席も、同じくらい出る
-    for (const seat of ['UTG', 'HJ', 'CO', 'BTN', 'BB']) expect(qs.filter((q) => q.place === seat).length).toBeGreaterThan(100);
+    for (const seat of ['UTG', 'UTG1', 'LJ', 'HJ', 'CO', 'BTN', 'SB', 'BB']) expect(qs.filter((q) => q.place === seat).length).toBeGreaterThan(80);
+  });
+});
+
+describe('GTO Wizard の設定に合わせた額', () => {
+  it('動画で確かめた額と同じ', async () => {
+    const at = async (stack: number, id: string) => { const n = (await loadTable(stack)).nodes.find((x) => x.id === id)!; return { moves: n.moves, to: n.to }; };
+    expect(await at(12, 'open:5')).toEqual({ moves: ['fold', 'call', 'raise', 'allin'], to: 2 });
+    expect(raiseTo(12, 4, 1, 5, 0)).toBe(3.5); // CO のリンプに BTN がレイズ
+    expect(await at(20, 'raise:0:6')).toEqual({ moves: ['fold', 'call', 'raise', 'allin'], to: 5.5 });
+    expect((await at(30, 'open:0')).to).toBe(2.1);
+    expect(await at(30, 'open:6')).toEqual({ moves: ['fold', 'call', 'raise'], to: 3.5 });
+    expect((await at(40, 'open:3')).to).toBe(2.3);
+    expect((await at(60, 'raise:2:4')).to).toBe(7.5);
+    expect((await at(60, 'raise:2:7')).to).toBe(10.3);
+    expect((await at(100, 'open:3')).to).toBe(2.3);
+    expect((await at(100, 'open:6')).to).toBe(4);
   });
 });
 
@@ -119,7 +138,7 @@ describe('問題ドリル: ターンとリバー', () => {
 
 describe('クセの診断', () => {
   it('GTO より降りすぎなら知らせ、少ない問題では決めつけない', async () => {
-    const qs = (await take({ stack: 20, seat: 5 }, 40)).filter((q) => handOf(q).freq[0] < 0.05);
+    const qs = (await take({ stack: 20, seat: 7 }, 60)).filter((q) => q.view.actions[0].kind === 'fold' && handOf(q).freq[0] < 0.05);
     const fold = (n: number) => diagnose(qs.slice(0, n).reduce((h, q) => addHabit(h, q, 0), noHabits()));
     expect(fold(3)[0].state).toBe('few-questions');
     expect(fold(8)[0]).toMatchObject({ id: 'preFold', state: 'many', n: 8, mine: 8 });

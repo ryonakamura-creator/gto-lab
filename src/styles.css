@@ -288,7 +288,8 @@ a.btn { text-decoration: none; }
 .drill-marks .ok { background: var(--warning); color: #1a1a19; }
 .drill-marks .bad { background: var(--critical); color: #fff; }
 .drill-marks .now { outline: 2px solid var(--series-1); }
-.poker-table.drill-table { width: 100%; max-width: 820px; height: clamp(340px, calc(100vh - 270px), 440px); margin: 0 auto; }
+.poker-table.drill-table { width: 100%; max-width: 920px; height: clamp(340px, calc(100vh - 270px), 440px); margin: 0 auto; }
+.drill-table .seat { left: var(--x); top: var(--y); }
 @media (min-width: 721px) {
   .drill-table .seat:not(.hero) .pcard { width: 26px; height: 36px; border-width: 2px; }
   .drill-table .seat.hero .pcard { width: 48px; height: 68px; }
@@ -384,7 +385,10 @@ a.btn { text-decoration: none; }
   .poker-table.n3 .center { top: 57%; }
   .poker-table.n5 .center { top: 61%; }
   .poker-table.n6 { height: 570px; }
-  .poker-table.drill-table { height: 430px; }
+  .poker-table.drill-table { height: clamp(430px, calc(100svh - 312px), 500px); }
+  .drill-table .seat { left: var(--phone-x); top: var(--phone-y); }
+  /* 降りた人はテーブルで分かるので、流れの欄では省く */
+  .drill-flow .fold:not(.now) { display: none; }
   .poker-table .center .pcard.sm { width: 32px; height: 45px; }
   .poker-table .center .pcard.sm .r { font-size: 14px; }
   .poker-table .center .pcard.sm .s { font-size: 12px; }

@@ -13,11 +13,11 @@ const share = (a: NodeAnswer, move: string) => {
 };
 
 // 計算が重いので、混んでいる環境でも待てるようにする
-describe('6 人テーブルのプリフロップ', { timeout: 60_000 }, () => {
+describe('8 人テーブルのプリフロップ', { timeout: 60_000 }, () => {
   it('SB と BB だけなら、2 人用の厳密な計算と同じ EV になる', () => {
-    const s = new TableSolver({ stack: 10, ante: 0, small: false, first: 4 });
+    const s = new TableSolver({ stack: 10, ante: 0, small: false, first: 6 });
     s.iterate(300);
-    const push = s.answers().find((a) => a.id === 'open:4')!, exact = solvePushFold({ stack: 10 });
+    const push = s.answers().find((a) => a.id === 'open:6')!, exact = solvePushFold({ stack: 10 });
     for (let h = 0; h < 169; h++) expect(push.ev[h][1]).toBeCloseTo(exact.evPush[h] - exact.evFold[h], 3);
   });
 
@@ -26,11 +26,11 @@ describe('6 人テーブルのプリフロップ', { timeout: 60_000 }, () => {
     s.iterate(40);
     expect(s.gap()).toBeLessThan(0.005);
     const nodes = new Map(s.answers().map((a) => [a.id, a]));
-    const open = [0, 1, 2, 3, 4].map((i) => share(nodes.get(`open:${i}`)!, 'allin'));
+    const open = [0, 1, 2, 3, 4, 5, 6].map((i) => share(nodes.get(`open:${i}`)!, 'allin'));
     expect([...open].sort((a, b) => a - b)).toEqual(open);
     // AA はいつも参加し、必要な勝率より低い手札は、オールインを受けない
     expect(nodes.get('open:0')!.freq[cls('AA')][1]).toBeCloseTo(1);
-    const bb = nodes.get('shove:0:5')!, need = 9 / 21.5;
+    const bb = nodes.get('shove:0:7')!, need = 9 / 21.5;
     HAND_CLASSES.forEach((_, h) => { if (bb.equity![h] < need - 0.02) expect(bb.freq[h][1]).toBeLessThan(0.02); });
   });
 
@@ -48,11 +48,11 @@ describe('6 人テーブルのプリフロップ', { timeout: 60_000 }, () => {
   });
 
   it('3 人目のコールを入れても均衡になり、相手が 2 人だと勝率が下がって、受ける手札が狭くなる', () => {
-    const s = new TableSolver({ stack: 10, ante: 1, small: false, first: 3, triple: tripleTable(1) });
+    const s = new TableSolver({ stack: 10, ante: 1, small: false, first: 5, triple: tripleTable(1) });
     s.iterate(40);
     expect(s.gap()).toBeLessThan(0.02);
     const nodes = new Map(s.answers().map((a) => [a.id, a]));
-    const one = nodes.get('shove:3:5')!, two = nodes.get('shove:3:4:5')!;
+    const one = nodes.get('shove:5:7')!, two = nodes.get('shove:5:6:7')!;
     expect(two.equity![cls('AA')]).toBeLessThan(one.equity![cls('AA')]);
     expect(share(two, 'call')).toBeLessThan(share(one, 'call'));
     expect(two.freq[cls('AA')][1]).toBeCloseTo(1);

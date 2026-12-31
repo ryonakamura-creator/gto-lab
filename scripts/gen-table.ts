@@ -1,5 +1,5 @@
 /**
- * 6 人テーブルのプリフロップの答えを計算して、src/data/table-preflop.json に書き出す。
+ * 8 人テーブルのプリフロップの答えを計算して、src/data/table/ に、スタックごとのファイルで書き出す。
  *   npm run gen:table
  */
 import { execFile } from 'node:child_process';
@@ -8,11 +8,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { CLASS_COMBOS } from '../src/engine/range';
-import { FLOP_GUESSES, TableSolver, threeBet, type NodeAnswer } from '../src/solver/table';
+import { FLOP_GUESSES, TableSolver, type NodeAnswer } from '../src/solver/table';
+import { STACKS, canOpenShove, gradePot } from '../src/solver/sizes';
 import { tripleTable } from '../src/solver/triple';
 
-/** 相手の行動がこれより少ない場面は、出題しない（めったに起きず、答えも粗い）。 */
-const MIN_SHARE = 0.03;
+/** 途中の行動がこれより少ない割合でしか選ばれない場面と、全体でこれより起きにくい場面は、出題しない（めったに起きず、答えも粗い）。 */
+const MIN_SHARE = 0.03, MIN_SEEN = 0.0005;
 /** 見積もりを変えたとき、同じ手が「ほぼ最善」から「はっきり損」（どちらも bb）に変わる手札は、出題しない。 */
 const FINE = 0.1, WRONG = 0.25;
 const share = (a: NodeAnswer, move: number) => {
@@ -22,9 +23,7 @@ const share = (a: NodeAnswer, move: number) => {
 };
 const pct = (xs: number[]) => xs.map((x) => Math.round(x * 100));
 
-const STACKS = [10, 15, 20, 30, 40];
-/** 10bb はオールインかフォールドだけなので、見積もりがいらない */
-const TASKS = STACKS.flatMap((stack): [stack: number, small: boolean, guess: 0 | 1 | 2][] => (stack === 10 ? [[stack, false, 0]] : ([0, 1, 2] as const).map((g) => [stack, true, g])));
+const TASKS = STACKS.flatMap((stack) => FLOP_GUESSES.map((flop) => ({ stack, flop })));
 interface Solved { gap: number; answers: NodeAnswer[] }
 
 // ---- 重い計算は、このスクリプト自身を何個も同時に動かして分担する ----
@@ -38,8 +37,7 @@ const floats = (file: string) => { const b = readFileSync(at(file)); return new 
 if (job === 'triple') {
   writeFileSync(at(`hero-${no}`), bytes(tripleTable(DEALS, Number(no), PARTS).hero));
 } else if (job === 'solve') {
-  const [stack, small, guess] = TASKS[Number(no)];
-  const solver = new TableSolver({ stack, ante: 1, small, flop: FLOP_GUESSES[guess], triple: { hero: floats('hero') } });
+  const solver = new TableSolver({ ...TASKS[Number(no)], ante: 1, small: true, triple: { hero: floats('hero') } });
   solver.iterate(ITERATIONS);
   writeFileSync(at(`solved-${no}.json`), JSON.stringify({ gap: solver.gap(), answers: solver.answers() } satisfies Solved));
 } else await main(job === 'build');
@@ -61,41 +59,42 @@ async function solveAll() {
 async function main(onlyBuild: boolean) {
   mkdirSync(dir, { recursive: true });
   if (!onlyBuild) await solveAll();
-  const all = TASKS.map((t, n) => ({ task: t, ...(JSON.parse(readFileSync(at(`solved-${n}.json`), 'utf8')) as Solved) }));
-  const stacks = STACKS.map((stack) => build(stack, all.filter((x) => x.task[0] === stack)));
-  const text = JSON.stringify({ ante: 1, stacks });
-  writeFileSync(new URL('../src/data/table-preflop.json', import.meta.url), text + '\n');
-  console.log(`${(text.length / 1024).toFixed(0)}KB`);
+  for (const stack of STACKS) {
+    const runs = TASKS.flatMap((t, n) => (t.stack === stack ? [JSON.parse(readFileSync(at(`solved-${n}.json`), 'utf8')) as Solved] : []));
+    writeFileSync(new URL(`../src/data/table/${stack}.json`, import.meta.url), JSON.stringify(build(stack, runs)) + '\n');
+  }
 }
 
 function build(stack: number, runs: Solved[]) {
-  const small = stack > 10;
-  const solved = runs.map((r) => ({ gap: r.gap, nodes: new Map(r.answers.map((a) => [a.id, a])) }));
-  const main = solved[0].nodes;
-  /** その行動が、出題してよいくらい起きるか */
-  const often = (id: string, move: string) => { const a = main.get(id); return !!a && a.moves.includes(move as never) && share(a, a.moves.indexOf(move as never)) >= MIN_SHARE; };
-  const nodes = [...main.values()].filter((a) => {
-    const [kind, i, j, k] = a.id.split(':'), raised = kind === 'shove' ? 'allin' : 'raise';
-    // SB が最初に仕掛ける場面は、本当は細かいレイズの使い分けが多く、この簡単な木では答えが粗いので出さない
-    if (kind === 'open') return !small || i !== '4';
-    if (kind === 'raise' || kind === 'shove') return often(`open:${i}`, raised) && (k === undefined || (a.id.split(':').length === 4 && often(`${kind}:${i}:${j}`, 'call')));
-    // 小さいレイズ返しを受ける場面は、このスタックではめったに起きない（どの席でも 2% ほど）ので出さない
-    if (kind === 'reshove') return i !== '4' && often(`raise:${i}:${j}`, 'allin');
-    return false;
-  }).map((a) => ({
-    id: a.id, player: a.player, moves: a.moves, seen: Number(a.seen.toPrecision(3)),
-    ...(a.moves.includes('raise') && { to: a.id.startsWith('open') ? 2 : threeBet(a.id.split(':').length - 3, stack) }),
-    freq: a.freq.map(pct), ev: a.ev.map((e) => e.map((x) => Math.round(x * 100) / 100)), reach: pct(a.reach),
-    ...(a.equity && { equity: pct(a.equity) }), ...(a.allIn && { folds: pct(a.allIn.folds), called: pct(a.allIn.called) }),
-    sure: a.ev.map((e, h) => {
-      const losses = solved.map((x) => { const v = x.nodes.get(a.id)!.ev[h]; return v.map((y) => Math.max(...v) - y); });
-      // 深いスタックで「小さいレイズ返しよりオールインがいい」と出る手札は、フロップから先の見積もりしだいなので、採点しない
-      const raise = a.moves.indexOf('raise'), shove = a.moves.indexOf('allin'), best = Math.max(...e);
-      if (stack > 20 && a.id.startsWith('raise') && e[shove] === best && best - e[raise] > FINE && e.every((x, m) => m === shove || x <= e[raise])) return 0;
-      return e.every((_, m) => !(losses.some((l) => l[m] <= FINE) && losses.some((l) => l[m] > WRONG))) ? 1 : 0;
-    }).join(''),
-  }));
+  const solved = runs.map((r) => new Map(r.answers.map((a) => [a.id, a]))), main = solved[0];
+  // 最初の場面からたどり、途中でめったに選ばれない行動を通る場面を除く
+  const usual: NodeAnswer[] = [], visit = (id: string) => {
+    const a = main.get(id)!;
+    if (a.seen < MIN_SEEN) return;
+    // SB が最初に仕掛ける場面は、浅いスタックでは細かい使い分けが多く、この簡単な木だとオールインが多く出すぎるので出さない
+    if (id !== 'open:6' || !canOpenShove(stack)) usual.push(a);
+    a.next.forEach((n, m) => { if (n && (a.moves[m] === 'fold' || share(a, m) >= MIN_SHARE)) visit(n); });
+  };
+  visit(runs[0].answers.find((a) => a.id === 'open:0')!.id);
+  const nodes = usual.map((a) => {
+    // フロップへ進むことがある大きいポットでは、見積もりの誤差も大きいので、その分だけ基準をゆるめる（画面の採点と同じ）
+    const wide = gradePot(a.line, stack) / 5;
+    const raise = a.moves.indexOf('raise'), shove = a.moves.indexOf('allin');
+    return {
+      id: a.id, player: a.player, line: a.line, moves: a.moves, seen: Number(a.seen.toPrecision(3)), ...(raise >= 0 && { to: a.to }),
+      freq: a.freq.map(pct), ev: a.ev.map((e) => e.map((x) => Math.round(x * 100) / 100)), reach: pct(a.reach),
+      ...(a.equity && { equity: pct(a.equity) }), ...(a.allIn && { folds: pct(a.allIn.folds), called: pct(a.allIn.called) }),
+      sure: a.ev.map((e, h) => {
+        const losses = solved.map((x) => { const v = x.get(a.id)!.ev[h]; return v.map((y) => Math.max(...v) - y); }), best = Math.max(...e);
+        // よく選ばれるのに損と出る手札は、まだ計算が落ち着いていないので出題しない
+        if (a.freq[h].some((f, m) => f > 0.2 && best - e[m] > 0.9 * FINE * wide)) return 0;
+        // 「小さいレイズ返しよりオールインがいい」と出る手札は、フロップから先の見積もりしだいなので、採点しない
+        if (stack > 12 && a.foes.length && raise >= 0 && shove >= 0 && e[shove] === best && best - e[raise] > FINE && e.every((x, m) => m === shove || x <= e[raise])) return 0;
+        return e.every((_, m) => !(losses.some((l) => l[m] <= FINE * wide) && losses.some((l) => l[m] > WRONG * wide))) ? 1 : 0;
+      }).join(''),
+    };
+  });
   const asked = nodes.map((n) => [...n.sure].filter((x) => x === '1').length / 169);
-  console.log(`${stack}bb: ${nodes.length} 場面、ずれ ${solved.map((s) => s.gap.toFixed(4)).join(' / ')}bb、答えがぶれない手札 ${(asked.reduce((a, b) => a + b, 0) / asked.length * 100).toFixed(0)}%`);
-  return { stack, nodes };
+  console.log(`${stack}bb: ${nodes.length} 場面、ずれ ${runs.map((r) => r.gap.toFixed(4)).join(' / ')}bb、答えがぶれない手札 ${(asked.reduce((a, b) => a + b, 0) / asked.length * 100).toFixed(0)}%`);
+  return { ante: 1, stack, nodes };
 }

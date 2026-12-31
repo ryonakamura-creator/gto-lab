@@ -1,23 +1,20 @@
 import { CLASS_COMBOS, HAND_CLASSES } from '../engine/range';
 import { EQUITY, N, WEIGHTS } from './pushfold';
+import { BB, SB, SEATS, canLimp, canOpenShove, canShove, fourTo, openTo, raiseTo } from './sizes';
 import type { TripleTable } from './triple';
 
 /**
- * 6 人テーブルの、短いスタックでのプリフロップの均衡（近似）。
+ * 8 人テーブルの、プリフロップの均衡（近似）。賭ける額は sizes.ts にまとめてある。
  *
  * 全員が同時に戦略を直していく CFR で解く。人数が多いとゲーム木が大きくなりすぎるので、次のように簡単にしている。
  * - 最後まで争うのは 3 人まで。4 人目がコールで加わる展開は考えない
- * - レイズ返しは 1 種類の大きさ（threeBet）とオールインだけ。その後のレイズはオールインだけ
+ * - レイズの大きさは、場面ごとに 1 種類とオールインだけ。5 回目のレイズはオールインだけ
  * - レイズが返されたら、そこから新しく加わる人はいない（すでに参加している人だけが答える）
  * - オールインにならずにフロップへ進んだら、そこから先は計算せず、ターンのソルバーで測った式で取り分を見積もる
  * - フォールドした人の手札が、残りのカードに与える影響は、1 人ずつ別々に考える
  * どれも考えなくてよい 2 人のオールイン勝負では、pushfold.ts と同じ答えになる（テストで確かめている）。
  */
-export const SEATS = ['UTG', 'HJ', 'CO', 'BTN', 'SB', 'BB'] as const;
-const SB = 4, BB = 5, SEAT_COUNT = 6;
-const RAISE = 2;
-/** レイズ返し（3ベット）の額。コールした人がいるときと、スタックが深いときは、大きくする */
-export const threeBet = (callers: number, stack: number) => (stack > 20 ? 6.5 : 5) + (callers ? 1.5 : 0);
+const SEAT_COUNT = SEATS.length;
 
 /**
  * フロップから先の取り分の見積もり方。勝率どおりの取り分に、「強い手は残りのチップも取れる」分などを足し引きする。
@@ -34,7 +31,7 @@ export interface TableConfig {
   stack: number;
   /** BB が 1 人で払うアンティ（最初からポットにある） */
   ante: number;
-  /** 2bb のレイズ、コール、SB のリンプを使うか。false ならオールインかフォールドだけ */
+  /** レイズ、コール、リンプを使うか。false ならオールインかフォールドだけ */
   small: boolean;
   /** 3 人の取り分の表。なければ、争うのは 2 人まで（3 人目のコールを考えない） */
   triple?: TripleTable;
@@ -44,7 +41,10 @@ export interface TableConfig {
   first?: number;
 }
 
-interface ActNode { type: 'act'; id: string; player: number; moves: TableMove[]; next: Node[]; regret: Float64Array; sum: Float64Array }
+/** 誰が、いくらまで出したか */
+type Bet = [seat: number, to: number];
+interface Spot { player: number; /** ここまでの、フォールド以外の行動（順番どおり） */ line: Bet[]; /** 争っている相手 */ foes: number[]; /** レイズの額 */ to?: number }
+interface ActNode extends Spot { type: 'act'; id: string; moves: TableMove[]; next: Node[]; regret: Float64Array; sum: Float64Array }
 interface EndNode { type: 'end'; winner: number; paid: number[] }
 /** 2 人か 3 人で最後まで争う */
 interface DuelNode { type: 'duel'; ins: number[]; paid: number[]; allIn: boolean }
@@ -95,8 +95,10 @@ const later = (s: number) => (s + 2) % SEAT_COUNT;
 /** 相手 2 人がそろってここまで来る確率がこれより小さい手札の組は、0 とみなす */
 const TINY = 1e-6;
 
-export interface NodeAnswer {
-  id: string; player: number; moves: TableMove[];
+export interface NodeAnswer extends Spot {
+  id: string; moves: TableMove[];
+  /** 選択肢ごとの、次の場面（そこでハンドが決まるなら null） */
+  next: (string | null)[];
   /** [手札の種類][選択肢] */
   freq: number[][];
   /** フォールド（なければチェック）を 0 としたときの EV（bb） */
@@ -127,70 +129,79 @@ export class TableSolver {
   }
 
   // ---- ゲーム木 ----
-  private act(id: string, player: number, options: [TableMove, () => Node][]): ActNode {
-    const k = options.length;
-    const node: ActNode = { type: 'act', id, player, moves: options.map((o) => o[0]), next: [], regret: new Float64Array(k * N), sum: new Float64Array(k * N) };
+  private act(id: string, spot: Spot, options: ([TableMove, () => Node] | false)[]): ActNode {
+    const real = options.filter((o) => o !== false), k = real.length;
+    const node: ActNode = { type: 'act', id, ...spot, moves: real.map((o) => o[0]), next: [], regret: new Float64Array(k * N), sum: new Float64Array(k * N) };
     this.nodes.push(node);
-    node.next = options.map((o) => o[1]());
+    node.next = real.map((o) => o[1]());
     return node;
   }
-  /** 席ごとの、ポットに入れた額。書いていない席はブラインドのまま。 */
-  private paid(over: Record<number, number>): number[] { return Array.from({ length: SEAT_COUNT }, (_, s) => over[s] ?? (s === SB ? 0.5 : s === BB ? 1 : 0)); }
-  private end(winner: number, over: Record<number, number>): EndNode { return { type: 'end', winner, paid: this.paid(over) }; }
-  private duel(ins: number[], over: Record<number, number>, allIn: boolean): DuelNode { return { type: 'duel', ins, paid: this.paid(over), allIn }; }
+  /** 席ごとの、ポットに入れた額。行動していない席はブラインドのまま。 */
+  private paid(line: Bet[]): number[] { const over = new Map(line); return SEATS.map((_, s) => over.get(s) ?? (s === SB ? 0.5 : s === BB ? 1 : 0)); }
+  private end(winner: number, line: Bet[]): EndNode { return { type: 'end', winner, paid: this.paid(line) }; }
+  private duel(ins: number[], line: Bet[], allIn = false): DuelNode { return { type: 'duel', ins, paid: this.paid(line), allIn }; }
 
   private unopened(i: number): Node {
-    const { small } = this.config;
-    if (i === BB) return this.end(BB, {});
-    const options: [TableMove, () => Node][] = [['fold', () => this.unopened(i + 1)]];
-    if (small && i === SB) options.push(['call', () => this.limped()]);
-    if (small) options.push(['raise', () => this.raised([i], i + 1)]);
-    options.push(['allin', () => this.shoved([i], i + 1)]);
-    return this.act(`open:${i}`, i, options);
-  }
-  private limped(): Node {
-    const S = this.config.stack;
-    return this.act('limp', BB, [
-      ['check', () => this.duel([SB, BB], { [SB]: 1 }, false)],
-      ['allin', () => this.act('limp-shove', SB, [['fold', () => this.end(BB, { [SB]: 1, [BB]: S })], ['call', () => this.duel([SB, BB], { [SB]: S, [BB]: S }, true)]])],
+    const { small, stack } = this.config;
+    if (i === BB) return this.end(BB, []);
+    const to = openTo(stack, i);
+    return this.act(`open:${i}`, { player: i, line: [], foes: [], to }, [
+      ['fold', () => this.unopened(i + 1)],
+      small && canLimp(stack, i) && ['call', () => this.entered([i], i + 1, 1)],
+      small && ['raise', () => this.entered([i], i + 1, to)],
+      (!small || canOpenShove(stack)) && ['allin', () => this.shoved([i], i + 1)],
     ]);
   }
   private get most() { return this.config.triple ? 3 : 2; }
   /** ins（最初の人がオールイン）に、k から順に答える */
   private shoved(ins: number[], k: number): Node {
-    const S = this.config.stack, paid = Object.fromEntries(ins.map((s) => [s, S]));
-    if (k > BB || ins.length === this.most) return ins.length === 1 ? this.end(ins[0], paid) : this.duel(ins, paid, true);
-    return this.act(['shove', ...ins, k].join(':'), k, [['fold', () => this.shoved(ins, k + 1)], ['call', () => this.shoved([...ins, k], k + 1)]]);
+    const line = ins.map((s): Bet => [s, this.config.stack]);
+    if (k > BB || ins.length === this.most) return ins.length === 1 ? this.end(ins[0], line) : this.duel(ins, line, true);
+    return this.act(['shove', ...ins, k].join(':'), { player: k, line, foes: ins }, [['fold', () => this.shoved(ins, k + 1)], ['call', () => this.shoved([...ins, k], k + 1)]]);
   }
-  /** ins（最初の人がレイズ、残りはコール）に、k から順に答える */
-  private raised(ins: number[], k: number): Node {
-    if (k > BB) { const paid = Object.fromEntries(ins.map((s) => [s, RAISE])); return ins.length === 1 ? this.end(ins[0], paid) : this.duel(ins, paid, false); }
-    const options: [TableMove, () => Node][] = [['fold', () => this.raised(ins, k + 1)]];
-    if (ins.length < this.most) options.push(['call', () => this.raised([...ins, k], k + 1)]);
-    if (this.config.triple) options.push(['raise', () => this.threeBet(ins, k, ins)]);
-    options.push(['allin', () => this.answer(ins, [k], ins)]);
-    return this.act(['raise', ...ins, k].join(':'), k, options);
-  }
-  /** k のレイズ返しに、参加している人（ins）のうち、まだの人（left）が順に答える。誰かがコールしたら、残りの人は降りる */
-  private threeBet(ins: number[], k: number, left: number[]): Node {
-    const S = this.config.stack, to = threeBet(ins.length - 1, S), paid = { ...Object.fromEntries(ins.map((s) => [s, RAISE])), [k]: to };
-    if (!left.length) return this.end(k, paid);
-    const [me, ...rest] = left, id = `${ins.join(':')}:${k}${rest.length || ins.length > 1 ? `:${me}` : ''}`;
-    return this.act(`three:${id}`, me, [
-      ['fold', () => this.threeBet(ins, k, rest)],
-      ['call', () => this.duel([me, k], { ...paid, [me]: to }, false)],
-      ['allin', () => this.act(`four:${id}`, k, [['fold', () => this.end(me, { ...paid, [me]: S })], ['call', () => this.duel([me, k], { ...paid, [me]: S, [k]: S }, true)]])],
+  /** ins（最初の人が open までレイズか、1bb のリンプ。残りはコール）に、k から順に答える */
+  private entered(ins: number[], k: number, open: number): Node {
+    const { stack, triple } = this.config, line = ins.map((s): Bet => [s, open]), limp = open === 1;
+    if (k > BB) return ins.length === 1 ? this.end(ins[0], line) : this.duel(ins, line);
+    // リンプには BB がただで参加できるので、その 1 人分を空けておく
+    const free = limp && k === BB, room = this.most - (limp && !free ? 1 : 0);
+    const to = triple ? raiseTo(stack, ins[0], open, k, ins.length - 1) : 0;
+    return this.act([limp ? 'limp' : 'raise', ...ins, k].join(':'), { player: k, line, foes: ins, to: to || undefined }, [
+      free ? ['check', () => this.duel([...ins, BB], line)] : ['fold', () => this.entered(ins, k + 1, open)],
+      !free && ins.length < room && ['call', () => this.entered([...ins, k], k + 1, open)],
+      to > 0 && ['raise', () => this.reraised(ins, k, open, to, ins)],
+      canShove(stack) && ['allin', () => this.answer(ins, open, [k], ins)],
     ]);
   }
-  /** レイズした人とコールした人（ins）のうち、まだの人（left）が、オールイン（all の最初の人）に順に答える */
-  private answer(ins: number[], all: number[], left: number[]): Node {
-    const S = this.config.stack;
-    if (!left.length || all.length === this.most) {
-      const paid = { ...Object.fromEntries(ins.map((s) => [s, RAISE])), ...Object.fromEntries(all.map((s) => [s, S])) };
-      return all.length === 1 ? this.end(all[0], paid) : this.duel(all, paid, true);
-    }
-    const [me, ...rest] = left, alone = ins.length === 1;
-    return this.act(alone ? `reshove:${me}:${all[0]}` : `answer:${ins.join('')}:${all.join('')}:${me}`, me, [['fold', () => this.answer(ins, all, rest)], ['call', () => this.answer(ins, [...all, me], rest)]]);
+  /** k のレイズ返し（to まで）に、参加している人（ins）のうち、まだの人（left）が順に答える。誰かがコールしたら、残りの人は降りる */
+  private reraised(ins: number[], k: number, open: number, to: number, left: number[]): Node {
+    const S = this.config.stack, line: Bet[] = [...ins.map((s): Bet => [s, open]), [k, to]];
+    if (!left.length) return this.end(k, line);
+    const [me, ...rest] = left, id = [open === 1 ? 'iso' : 'three', ins.join(''), k, me].join(':'), four = fourTo(S, to);
+    const back = (x: number, name: string) => () => this.act(`${name}:${id}`, { player: k, line: [...line, [me, x]], foes: [me] }, [
+      ['fold', () => this.end(me, [...line, [me, x]])],
+      ['call', () => this.duel([me, k], [...line, [me, x], [k, x]], x === S)],
+      x < S && ['allin', () => this.act(`five:${id}`, { player: me, line: [...line, [me, x], [k, S]], foes: [k] }, [
+        ['fold', () => this.end(k, [...line, [me, x], [k, S]])],
+        ['call', () => this.duel([me, k], [...line, [me, S], [k, S]], true)],
+      ])],
+    ]);
+    return this.act(id, { player: me, line, foes: [k], to: four || undefined }, [
+      ['fold', () => this.reraised(ins, k, open, to, rest)],
+      ['call', () => this.duel([me, k], [...line, [me, to]])],
+      four > 0 && ['raise', back(four, 'four')],
+      !four && ['allin', back(S, 'jam')],
+    ]);
+  }
+  /** 参加している人（ins）のうち、まだの人（left）が、オールイン（all の最初の人）に順に答える */
+  private answer(ins: number[], open: number, all: number[], left: number[]): Node {
+    const S = this.config.stack, line: Bet[] = [...ins.map((s): Bet => [s, open]), ...all.map((s): Bet => [s, S])];
+    if (!left.length || all.length === this.most) return all.length === 1 ? this.end(all[0], line) : this.duel(all, line, true);
+    const [me, ...rest] = left;
+    return this.act(['answer', open === 1 ? 'limp' : 'raise', ins.join(''), all.join(''), me].join(':'), { player: me, line, foes: all }, [
+      ['fold', () => this.answer(ins, open, all, rest)],
+      ['call', () => this.answer(ins, open, [...all, me], rest)],
+    ]);
   }
 
   // ---- 値の計算 ----
@@ -307,13 +318,10 @@ export class TableSolver {
         const here = new Float64Array(N).fill(1);
         for (let s = 0; s < SEAT_COUNT; s++) if (s !== p) for (let h = 0; h < N; h++) here[h] *= mass[s][h];
         const per = (f: (h: number, a: number) => number) => Array.from({ length: N }, (_, h) => Array.from({ length: k }, (_, a) => f(h, a)));
-        // 賭けてきた相手（id の最後は自分の席、その前が参加している人。reshove は、後からオールインした人が最後）
-        const [what, ...at] = node.id.split(':');
-        const foes = what === 'shove' || what === 'raise' ? at.slice(0, -1).map(Number) : what === 'reshove' ? [Number(at[1])] : node.id === 'limp-shove' ? [BB] : node.id === 'limp' ? [SB] : [];
-        const versus = foes.length ? this.won(foes, p, reach, mass, 0) : null;
+        const { foes, line, to } = node, versus = foes.length ? this.won(foes, p, reach, mass, 0) : null;
         const allInAt = node.moves.indexOf('allin');
         out.set(node.id, {
-          id: node.id, player: p, moves: node.moves,
+          id: node.id, player: p, moves: node.moves, next: node.next.map((n) => (n.type === 'act' ? n.id : null)), line, foes, to,
           freq: per((h, a) => sigma[a * N + h]), ev: per((h, a) => (values[a][h] - values[0][h]) / here[h]), reach: Array.from(reach[p]), seen: CLASS_COMBOS.reduce((s, c, h) => s + (c.length / 1326) * reach[p][h] * here[h], 0),
           equity: versus && Array.from(versus, (w, h) => w / foes.reduce((m, f) => m * mass[f][h], 1)),
           allIn: allInAt < 0 ? null : this.called(node.next[allInAt], p, reach, mass, here),

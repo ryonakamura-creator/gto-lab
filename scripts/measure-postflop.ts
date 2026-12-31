@@ -35,6 +35,9 @@ const SPOTS: [Range, Range, number, number][] = [
   [top(0.7), top(0.8), 3, 19], // SB がコールだけ
   [top(0.5, SMALL), top(0.3, SMALL), 5.5, 38], // 40bb: レイズに BB がコール
   [top(0.1, BLUFF), top(0.22, SMALL), 16.5, 33], // 40bb: レイズ返しにコール
+  [top(0.5, SMALL), top(0.25, SMALL), 5.6, 57.7], // 60bb: レイズに BB がコール
+  [top(0.5, SMALL), top(0.25, SMALL), 5.6, 97.7], // 100bb: レイズに BB がコール
+  [top(0.1, BLUFF), top(0.2, SMALL), 23, 49], // 60bb: レイズ返しにコール
 ];
 type Row = [spot: number, player: number, cls: number, count: number, value: number, checkdown: number];
 
@@ -43,7 +46,7 @@ function measure(spot: number, seed: number): Row[] {
   while (performance.now() - t0 < SECONDS * 1000) {
     const board: number[] = [];
     while (board.length < 4) { const c = Math.floor(random() * 52); if (!board.includes(c)) board.push(c); }
-    const config: PostflopConfig = { board, ranges: [oop, ip], pot, stack, betSizes: [0.5], raiseSize: 0.6, maxRaises: 1 };
+    const config: PostflopConfig = { board, ranges: [oop, ip], pot, stack, betSizes: [stack > 8 * pot ? 1 : 0.5], raiseSize: 0.6, maxRaises: stack > 8 * pot ? 2 : 1 }; // 深いときは大きく賭けないと、チップを全部入れる勝負にならない
     const real = new PostflopSolver(config), check = new PostflopSolver({ ...config, stack: 0 });
     real.solve(80, 0.01);
     check.step();
@@ -75,7 +78,8 @@ function fit(rows: Row[]) {
   const guess = (p: (typeof points)[number]) => p.x.reduce((s, x, i) => s + x * c[i], 0);
   SPOTS.forEach((_, spot) => {
     const list = points.filter((p) => p.spot === spot);
-    console.log(`場面 ${spot}: 平均のずれ ${Math.sqrt(sum((p) => (p.y - guess(p)) ** 2, list)).toFixed(3)}（見積もりなしなら ${Math.sqrt(sum((p) => p.y ** 2, list)).toFixed(3)}）`,
+    const slope = sum((p) => p.y * guess(p), list) / sum((p) => guess(p) ** 2, list);
+    console.log(`場面 ${spot}: 見積もりの ${slope.toFixed(2)} 倍、平均のずれ ${Math.sqrt(sum((p) => (p.y - guess(p)) ** 2, list)).toFixed(3)}（見積もりなしなら ${Math.sqrt(sum((p) => p.y ** 2, list)).toFixed(3)}）`,
       ['AA', 'KK', 'TT', '77', '22', 'AKo', 'A5s', 'KQs', 'JTs', '76s', 'K5s'].flatMap((l) => list.filter((p) => HAND_CLASSES[p.h].label === l).map((p) => `${l} ${p.y.toFixed(2)}→${guess(p).toFixed(2)}`)).join(' '));
   });
 }

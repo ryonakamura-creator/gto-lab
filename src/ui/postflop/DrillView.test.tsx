@@ -3,11 +3,12 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { reset } from '../testing';
 import { DrillView } from './DrillView';
+import { STACKS } from '../../solver/sizes';
 import { loadTable } from './preflopDrill';
 
 vi.mock('../../workers/client', () => ({ postflopDrill: { postflop: () => Promise.reject(new Error('計算できませんでした')) } }));
 // 答えのファイルは大きく、混んでいると最初の読み込みに 1 秒以上かかる
-beforeAll(loadTable);
+beforeAll(() => Promise.all(STACKS.map(loadTable)));
 afterEach(reset);
 /** 表に 169 個のボタンがあり、getByRole では遅いので、文字で探す。 */
 const button = (name: string) => [...document.querySelectorAll('button')].find((b) => b.textContent.startsWith(name))!;
@@ -22,7 +23,7 @@ describe('問題ドリルの画面', () => {
     for (let i = 1; i <= 5; i++) {
       expect(await screen.findByText(`${i} / 5 問目`)).toBeTruthy();
       await answer();
-      expect(document.querySelectorAll('.seat')).toHaveLength(6);
+      expect(document.querySelectorAll('.seat')).toHaveLength(8);
       expect(screen.getByRole('status').textContent).toMatch(/正解|おしい/);
       expect(screen.getByRole('list', { name: '理由' }).children.length).toBeGreaterThan(0);
       fireEvent.click(button(i < 5 ? '次の問題' : '結果を見る'));
@@ -41,7 +42,7 @@ describe('問題ドリルの画面', () => {
     expect(flow.textContent).toBe('UTG …');
     expect(document.querySelector('.pf-choice')).toBeNull();
     await waitFor(() => expect(flow.children.length).toBe(2));
-    expect(flow.children[0].textContent).toMatch(/^UTG (フォールド|レイズ|オールイン)/);
+    expect(flow.children[0].textContent).toMatch(/^UTG (フォールド|コール|レイズ|オールイン)/);
     fireEvent.click(button('自分の番まで'));
     expect(flow.textContent).toMatch(/あなた の番$/);
     expect(document.querySelectorAll('.pf-choice').length).toBeGreaterThan(1);

@@ -1,6 +1,6 @@
 import { parseRange } from '../../engine/range';
 import type { Player, PostflopConfig, SpotFacts, SpotView } from '../../solver/postflop';
-import { explainPreflop, SEAT_NAMES, loadTable, preflopQuestion } from './preflopDrill';
+import { explainPreflop, SEAT_NAMES, preflopQuestion } from './preflopDrill';
 import { PRESETS, actionLabel, bb, configFor, deal, gradeChoice, pickWeighted, targetFor } from './model';
 
 /** 条件を選んで連続で解く「問題ドリル」の、画面に依存しない部分（出題、理由の説明、クセの診断）。 */
@@ -8,7 +8,7 @@ import { PRESETS, actionLabel, bb, configFor, deal, gradeChoice, pickWeighted, t
 /** open = 自分から賭けるか、facing = 賭けられてどうするか */
 export type Kind = 'open' | 'facing';
 export interface Conditions {
-  /** 0 = プリフロップ（6 人）、4 = ターン、5 = リバー（どちらも 2 人だけ残った場面） */
+  /** 0 = プリフロップ（8 人）、4 = ターン、5 = リバー（どちらも 2 人だけ残った場面） */
   street: 0 | 4 | 5;
   /** プリフロップ: スタック（0 はおまかせ）と、席の番号（-1 はおまかせ） */
   stack: number;
@@ -26,7 +26,7 @@ export const DEFAULTS: Conditions = { street: 0, stack: 0, seat: -1, preset: 'an
 /** テーブルに並べる 1 人分（UTG から BB の順）。 */
 export interface SeatInfo { name: string; hero: boolean; folded: boolean; /** 最後の行動 */ act: string; /** このストリートで出している額 */ bet: number; left: number; button: boolean }
 
-/** あなたの番が来るまでの、1 人 1 回の行動。bet は、その行動の後に出している額。 */
+/** あなたの番が来るまでの行動（順番どおり）。bet は、その行動の後に出している額。 */
 export interface Step { seat: number; act: string; bet: number }
 
 export interface Question {
@@ -69,7 +69,7 @@ export function worthAsking(ev: number[], pot: number, random: () => number): bo
   return sorted[0] - sorted[1] < 0.35 * pot || random() < 0.25;
 }
 
-/** 2 人だけ残ったテーブル。ほかの 4 人は、プリフロップで降りている。 */
+/** 2 人だけ残ったテーブル。ほかの人は、プリフロップで降りている。 */
 function seatsOf(names: string[], hero: Player, v: SpotView & { type: 'action' }, stack: number, story: string[]): SeatInfo[] {
   return SEAT_NAMES.map((name) => {
     const p = names.indexOf(name);
@@ -96,10 +96,7 @@ export function tableAt(q: Question, n: number): { seats: SeatInfo[]; pot: numbe
 export async function* questions(solver: DrillSolver, cond: Conditions, random: () => number, onProgress?: (it: number, share: number) => void): AsyncGenerator<Question, never> {
   const pick = <T,>(xs: readonly T[]): T => xs[Math.floor(random() * xs.length)];
   const { street } = cond;
-  if (street === 0) {
-    const table = await loadTable();
-    for (;;) yield preflopQuestion(table, cond, random, worthAsking);
-  }
+  if (street === 0) for (;;) yield await preflopQuestion(cond, random, worthAsking);
   for (;;) {
     const preset = PRESETS.find((p) => p.id === cond.preset) ?? pick(PRESETS);
     const { board } = deal(preset, street, random);
@@ -200,6 +197,8 @@ export function addHabit(h: Habits, q: Question, choice: number): Habits {
     n: t.n + 1, mine: t.mine + (is(q.view.actions[choice].kind) ? 1 : 0),
     gto: t.gto + q.view.actions.reduce((s, a, i) => s + (is(a.kind) ? freq[i] : 0), 0),
   });
+  // ただでチェックできる場面は、降りる回数に数えない
+  if (q.pre && q.view.actions[0].kind !== 'fold') return h;
   if (q.pre) return q.kind === 'open' ? { ...h, preOpen: count(h.preOpen, (k) => k !== 'fold') } : { ...h, preFold: count(h.preFold, (k) => k === 'fold') };
   return q.kind === 'open' ? { ...h, bet: count(h.bet, (k) => k === 'bet') }
     : { ...h, fold: count(h.fold, (k) => k === 'fold'), raise: count(h.raise, (k) => k === 'raise') };
