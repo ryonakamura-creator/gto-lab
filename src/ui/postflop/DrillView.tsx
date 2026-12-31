@@ -6,26 +6,27 @@ import { Term } from '../Term';
 import { DrillTable } from './DrillTable';
 import { DEFAULTS, addHabit, diagnose, explain, gradeOf, handOf, noHabits, questions, type Conditions, type Habits, type Question } from './drill';
 import { PRESETS, actionLabel, bb, classCells, type Grade } from './model';
+import { BB, SB, STACKS, canOpenShove } from '../../solver/sizes';
 import { SEAT_NAMES } from './preflopDrill';
 import { ComboTable, StrategyGrid } from './StrategyGrid';
 
 interface Answered { q: Question; choice: number; grade: Grade }
 
 const HABITS_KEY = 'gto-lab:drill-habits';
-const COND_KEY = 'gto-lab:drill-conditions';
+const COND_KEY = 'gto-lab:drill-conditions-8';
 const load = <T extends object>(key: string, base: T): T => { try { return { ...base, ...(JSON.parse(localStorage.getItem(key) ?? '{}') as Partial<T>) }; } catch { return base; } };
 const store = (key: string, v: unknown) => { try { localStorage.setItem(key, JSON.stringify(v)); } catch { /* 保存できなくても解ける */ } };
 const MARK = { good: '○', ok: '△', bad: '×' } as const;
 const VERDICT = { good: '○ 正解', ok: '△ おしい（小さなミス）', bad: '× 不正解' } as const;
 
 const CHOICES = {
-  street: [[0, 'プリフロップ（6 人）'], [5, 'リバー'], [4, 'ターン（計算に 10 秒ほど）']],
-  stack: [[0, 'おまかせ（15〜40bb）'], [10, '10bb（オールインだけ）'], [15, '15bb'], [20, '20bb'], [30, '30bb'], [40, '40bb']],
+  street: [[0, 'プリフロップ（8 人）'], [5, 'リバー'], [4, 'ターン（計算に 10 秒ほど）']],
+  stack: [[0, 'おまかせ（全部）'], ...STACKS.map((s) => [s, `${s}bb`] as const)],
   seat: [[-1, 'おまかせ'], ...SEAT_NAMES.map((n, i) => [i, n] as const)],
   position: [['any', 'おまかせ'], ['oop', '先に行動'], ['ip', '後で行動']],
   kind: [['any', 'おまかせ'], ['open', '自分から仕掛けるか'], ['facing', '仕掛けられたら']],
   flow: [['step', '1 人ずつ動く'], ['now', 'すぐ表示']],
-  count: [[5, '5 問'], [10, '10 問'], [20, '20 問']],
+  count: [[5, '5 問'], [10, '10 問'], [20, '20 問'], [200, '200 問']],
 } as const;
 
 /** 選んだ条件で続けて出題し、正解・理由・GTO の割合を見せ、最後に自分のクセを診断する。 */
@@ -57,7 +58,7 @@ export function DrillView() {
   // 1 人ずつ動かす。フォールドは短く、賭けた行動は長めに見せる
   useEffect(() => {
     if (!q || at >= q.steps.length) return;
-    const before = q.steps[at - 1], timer = setTimeout(() => setAt(at + 1), !before || before.act === 'フォールド' ? 450 : 800);
+    const before = q.steps[at - 1], timer = setTimeout(() => setAt(at + 1), !before || before.act === 'フォールド' ? 200 : 550);
     return () => clearTimeout(timer);
   }, [q, at]);
   // 席と選択肢が 1 画面に入る位置まで動かす（縦に広い画面では、動かさなくても入る）
@@ -137,13 +138,12 @@ export function DrillView() {
 
   if (phase === 'setup') {
     const seen = diagnose(habits), pre = cond.street === 0;
-    const empty = !pre || cond.kind === 'any' ? '' : cond.kind === 'open' && (cond.seat === 5 || (cond.seat === 4 && cond.stack !== 10)) ? `${SEAT_NAMES[cond.seat]} から仕掛ける問題は、この条件にはありません。席か、問題の種類を変えてください。`
-      : cond.kind === 'facing' && cond.seat === 0 && cond.stack === 10 ? '10bb の UTG は最初に行動するので、仕掛けられる問題がありません。席か、問題の種類を変えてください。' : '';
+    const empty = pre && cond.kind === 'open' && (cond.seat === BB || (cond.seat === SB && cond.stack > 0 && canOpenShove(cond.stack))) ? `${SEAT_NAMES[cond.seat]} から仕掛ける問題は、この条件にはありません。席か、スタックか、問題の種類を変えてください。` : '';
     return (
       <div className="stack">
         <section className="panel">
           <h2>問題ドリル</h2>
-          <p className="sub">6 人のテーブルで、あなたの番が来た場面が続けて出ます。答えると、正解かどうか、<Term id="gto">GTO</Term> の割合、<b>その理由</b>が出ます。最後に、<b>あなたのクセ</b>を診断します。</p>
+          <p className="sub">8 人のテーブルで、あなたの番が来た場面が続けて出ます。答えると、正解かどうか、<Term id="gto">GTO</Term> の割合、<b>その理由</b>が出ます。最後に、<b>あなたのクセ</b>を診断します。</p>
           <div className="drill-setup">
             {seg('street', 'どこを練習するか')}
             {pre ? <>{seg('stack', 'みんなのスタック')}{seg('seat', 'あなたの席')}</> : (
@@ -162,7 +162,7 @@ export function DrillView() {
           {empty && <p className="error" role="alert">{empty}</p>}
           <button className="btn big" disabled={!!empty} onClick={start}>始める</button>
           <p className="hint" style={{ marginTop: 14 }}>{pre
-            ? 'トーナメントの場面です（BB が 1bb のアンティを払います）。普通に配って打ったときと同じ割合で、いろいろな場面が出ます。答えは近似です。争うのは 3 人までとし、レイズ返しの大きさは 1 種類に絞り、フロップから先の取り分は見積もっています。見積もりを変えると正誤が入れ替わった手札は、出題しません。'
+            ? 'トーナメントの場面です（BB が 1bb のアンティを払います）。普通に配って打ったときと同じ割合で、いろいろな場面が出ます。答えは近似です。争うのは 3 人までとし、レイズの大きさは場面ごとに 1 種類に絞り、フロップから先の取り分は見積もっています。見積もりを変えると正誤が入れ替わった手札は、出題しません。'
             : 'それまでのストリートは、2 人ともチェックした設定です。2 人のレンジは、よくある形を手で書いた例です。'}</p>
         </section>
         {seen.length > 0 && (
@@ -270,9 +270,11 @@ export function DrillView() {
 }
 
 function Marks({ answered, total, now }: { answered: Answered[]; total: number; now?: number }) {
+  // 問題が多いときは、今のあたりの 12 問だけ見せる
+  const some = now === undefined || total <= 20 ? total : 12, from = now === undefined ? 0 : Math.max(0, Math.min(now - 9, total - some));
   return (
     <div className="drill-marks" aria-label="ここまでの答え">
-      {Array.from({ length: total }, (_, i) => <i key={i} className={`${answered[i]?.grade.kind ?? ''}${i === now ? ' now' : ''}`}>{answered[i] ? MARK[answered[i].grade.kind] : i + 1}</i>)}
+      {Array.from({ length: some }, (_, n) => n + from).map((i) => <i key={i} className={`${answered[i]?.grade.kind ?? ''}${i === now ? ' now' : ''}`}>{answered[i] ? MARK[answered[i].grade.kind] : i + 1}</i>)}
     </div>
   );
 }

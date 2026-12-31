@@ -55,6 +55,8 @@ export default defineConfig(({ mode }) => {
         input: { app: 'index.html', ...Object.fromEntries(GUIDES.map((g) => [g.slug, `guide/${g.slug}/index.html`])) },
       },
     },
+    // 大きい答えのファイルは、JS の式ではなく文字列として持つ（読み込みが速い）
+    json: { stringify: true },
     worker: { format: 'es' },
     // 開発時は /api を Rails（docker compose の api サービス）に転送する
     server: { proxy: { '/api': process.env.API_PROXY ?? 'http://localhost:3000' } },
