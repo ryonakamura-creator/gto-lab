@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { COMBO_CARDS } from '../../engine/cards';
-import { COMBO_CLASS } from '../../engine/range';
+import { COMBO_CLASS, HAND_CLASSES } from '../../engine/range';
 import { mulberry32 } from '../../engine/rng';
 import { PostflopSolver, type PostflopConfig } from '../../solver/postflop';
-import { DEFAULTS, addHabit, diagnose, explain, gradeOf, handOf, noHabits, questions, worthAsking, type Conditions, type DrillSolver, type Question } from './drill';
+import { DEFAULTS, addHabit, diagnose, explain, gradeOf, handOf, noHabits, questions, tableAt, worthAsking, type Conditions, type DrillSolver, type Question } from './drill';
 import { loadTable, possible } from './preflopDrill';
 
 /** ワーカーの代わりに、その場で計算する */
@@ -42,12 +42,43 @@ describe('問題ドリル: 6 人のプリフロップ', () => {
     for (const q of await take({ stack: 20, seat: 5 }, 100)) {
       expect(q.scene).toContain('スタック 20bb');
       expect(q.place).toBe('BB');
-      const [foe] = q.seats.filter((s) => !s.hero && !s.folded), i = q.seats.indexOf(foe);
-      const node = data.stacks.find((s) => s.stack === 20)!.nodes.find((n) => n.id === `${foe.act === 'オールイン' ? 'shove' : 'raise'}:${i}:5`)!;
+      const foes = q.seats.flatMap((s, i) => (!s.hero && !s.folded ? [i] : [])), allIn = foes.some((i) => q.seats[i].act === 'オールイン');
+      const node = data.stacks.find((s) => s.stack === 20)!.nodes.find((n) => n.id === `${allIn ? 'shove' : 'raise'}:${foes.join(':')}:5`)!;
       expect(node.sure[COMBO_CLASS[q.combo]]).toBe('1');
     }
     expect(possible(data, { stack: 20, seat: 5, kind: 'open' })).toBe(false);
     await expect(take({ stack: 20, seat: 5, kind: 'open' }, 1)).rejects.toThrow('この条件に合う問題がありません');
+  });
+});
+
+describe('ほかの人が 1 人ずつ動く流れ', () => {
+  it('最初はブラインドだけで、席の順に進み、最後は問題の場面と同じになる', async () => {
+    for (const q of await take({}, 200)) {
+      const begin = tableAt(q, 0), end = tableAt(q, q.steps.length);
+      expect(begin.pot).toBeCloseTo(2.5); // 0.5 + 1 + アンティ 1
+      expect(begin.seats.some((s) => s.folded || s.act)).toBe(false);
+      expect(end.seats).toEqual(q.seats);
+      expect(end.pot).toBeCloseTo(q.view.pot);
+      q.steps.forEach((s, i) => { if (i) expect(s.seat).toBe(q.steps[i - 1].seat + 1); });
+      for (let n = 0; n <= q.steps.length; n++) {
+        const { seats, pot } = tableAt(q, n);
+        expect(pot).toBeCloseTo(seats.reduce((a, s) => a + s.bet, 0) + 1);
+      }
+    }
+  });
+
+  it('3 人目のコールの問題が出て、レイズ返しも選べる', async () => {
+    const qs = await take({ stack: 20, kind: 'facing' }, 200);
+    const three = qs.filter((q) => q.steps.some((s) => s.act === 'コール'));
+    expect(three.length).toBeGreaterThan(20);
+    expect(explain(three[0]).join('')).toContain('相手が 2 人いる');
+    // 最初のレイズに答える場面では、レイズ返しも選べる
+    const first = qs.find((q) => q.steps.filter((s) => s.act !== 'フォールド').length === 1 && q.steps.some((s) => s.act === 'レイズ 2bb'))!;
+    expect(first.view.actions.map((a) => a.to)).toEqual([first.view.actions[0].to, 2, 5, 20]);
+    // 強い手の小さいレイズ返しは、オールインとほぼ同じ得なので、不正解にしない
+    const aces = (await loadTable()).stacks.find((s) => s.stack === 20)!.nodes.find((n) => n.id === 'raise:3:5')!.ev[HAND_CLASSES.findIndex((h) => h.label === 'AA')];
+    expect(aces[2]).toBeGreaterThan(Math.max(...aces) - 0.1);
+    expect(aces[2]).toBeGreaterThan(aces[1]);
   });
 });
 

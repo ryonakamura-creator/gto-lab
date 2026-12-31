@@ -312,6 +312,14 @@ export class PostflopSolver {
     return out.reduce((s, x, h) => s + x * this.weights[p][h], 0) / this.mass();
   }
 
+  /** p の手札（hands[p] の順）ごとの、平均の取り分（bb）。 */
+  handValues(p: Player): Float64Array {
+    const out = new Float64Array(this.hands[p].length), mass = new Float64Array(this.hands[p].length);
+    this.walk(this.root, p, this.weights[1 - p], out, Mode.Average);
+    this.compatible(p, this.weights[1 - p], mass);
+    return out.map((x, h) => (mass[h] > 0 ? x / mass[h] : 0));
+  }
+
   /** p の平均の取り分（bb）。 */
   value(p: Player): number { return this.valueOf(p, Mode.Average); }
 

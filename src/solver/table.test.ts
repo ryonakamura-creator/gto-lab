@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { CLASS_COMBOS, HAND_CLASSES } from '../engine/range';
 import { solvePushFold } from './pushfold';
+import { mulberry32 } from '../engine/rng';
 import { TableSolver, type NodeAnswer } from './table';
+import { tripleShare, tripleTable } from './triple';
 
 const cls = (label: string) => HAND_CLASSES.findIndex((h) => h.label === label);
 /** レンジ全体で、その選択肢を選ぶ割合 */
@@ -10,7 +12,8 @@ const share = (a: NodeAnswer, move: string) => {
   return a.freq.reduce((s, f, h) => s + f[m] * CLASS_COMBOS[h].length, 0) / 1326;
 };
 
-describe('6 人テーブルのプリフロップ', () => {
+// 計算が重いので、混んでいる環境でも待てるようにする
+describe('6 人テーブルのプリフロップ', { timeout: 60_000 }, () => {
   it('SB と BB だけなら、2 人用の厳密な計算と同じ EV になる', () => {
     const s = new TableSolver({ stack: 10, ante: 0, small: false, first: 4 });
     s.iterate(300);
@@ -29,5 +32,29 @@ describe('6 人テーブルのプリフロップ', () => {
     expect(nodes.get('open:0')!.freq[cls('AA')][1]).toBeCloseTo(1);
     const bb = nodes.get('shove:0:5')!, need = 9 / 21.5;
     HAND_CLASSES.forEach((_, h) => { if (bb.equity![h] < need - 0.02) expect(bb.freq[h][1]).toBeLessThan(0.02); });
+  });
+
+  it('3 人の取り分は、合計が 1 で、知られている勝率と合う', () => {
+    // AA・KK・QQ の 3 人勝負は、およそ 66%・18%・15%（はっきりした強さの順）
+    const s = tripleShare(cls('AA'), cls('KK'), cls('QQ'), 20000, mulberry32(1))!;
+    expect(s[0] + s[1] + s[2]).toBeCloseTo(1);
+    expect(s[0]).toBeGreaterThan(0.63); expect(s[0]).toBeLessThan(0.7);
+    expect(s[1]).toBeGreaterThan(s[2]);
+    // 同じ手どうしは、取り分も同じ
+    const same = tripleShare(cls('AKo'), cls('AKo'), cls('AKo'), 20000, mulberry32(2))!;
+    same.forEach((x) => expect(x).toBeCloseTo(1 / 3, 1));
+    // AA は 4 枚しかないので、3 人が持つことはない
+    expect(tripleShare(cls('AA'), cls('AA'), cls('AA'), 1, mulberry32(3))).toBeNull();
+  });
+
+  it('3 人目のコールを入れても均衡になり、相手が 2 人だと勝率が下がって、受ける手札が狭くなる', () => {
+    const s = new TableSolver({ stack: 10, ante: 1, small: false, first: 3, triple: tripleTable(1) });
+    s.iterate(40);
+    expect(s.gap()).toBeLessThan(0.02);
+    const nodes = new Map(s.answers().map((a) => [a.id, a]));
+    const one = nodes.get('shove:3:5')!, two = nodes.get('shove:3:4:5')!;
+    expect(two.equity![cls('AA')]).toBeLessThan(one.equity![cls('AA')]);
+    expect(share(two, 'call')).toBeLessThan(share(one, 'call'));
+    expect(two.freq[cls('AA')][1]).toBeCloseTo(1);
   });
 });

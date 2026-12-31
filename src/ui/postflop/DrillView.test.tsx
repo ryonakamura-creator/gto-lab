@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { reset } from '../testing';
 import { DrillView } from './DrillView';
@@ -11,11 +11,12 @@ beforeAll(loadTable);
 afterEach(reset);
 /** 表に 169 個のボタンがあり、getByRole では遅いので、文字で探す。 */
 const button = (name: string) => [...document.querySelectorAll('button')].find((b) => b.textContent.startsWith(name))!;
-const answer = async () => { await screen.findByText('あなたの番', { exact: false, selector: '.pf-log' }); fireEvent.click(document.querySelector('.pf-choice')!); };
+const answer = async () => { await screen.findByText('の番', { exact: false }); fireEvent.click(document.querySelector('.pf-choice')!); };
 
 describe('問題ドリルの画面', () => {
   it('5 問解くと、正誤と理由が出て、最後に結果とクセが出る', async () => {
     render(<DrillView />);
+    fireEvent.click(button('すぐ表示'));
     fireEvent.click(button('5 問'));
     fireEvent.click(button('始める'));
     for (let i = 1; i <= 5; i++) {
@@ -30,6 +31,20 @@ describe('問題ドリルの画面', () => {
     expect(screen.getByText('今回のクセ')).toBeTruthy();
     fireEvent.click(button('条件を変える'));
     expect(screen.getByText('これまでのクセ（通算）')).toBeTruthy();
+  });
+
+  it('ほかの人が 1 人ずつ動き、自分の番が来るまで答えられない', async () => {
+    render(<DrillView />);
+    fireEvent.click(button('BB'));
+    fireEvent.click(button('始める'));
+    const flow = await screen.findByRole('list', { name: 'ここまでの流れ' });
+    expect(flow.textContent).toBe('UTG …');
+    expect(document.querySelector('.pf-choice')).toBeNull();
+    await waitFor(() => expect(flow.children.length).toBe(2));
+    expect(flow.children[0].textContent).toMatch(/^UTG (フォールド|レイズ|オールイン)/);
+    fireEvent.click(button('自分の番まで'));
+    expect(flow.textContent).toMatch(/あなた の番$/);
+    expect(document.querySelectorAll('.pf-choice').length).toBeGreaterThan(1);
   });
 
   it('問題がない条件では始められず、計算の失敗は画面で知らせる', async () => {
