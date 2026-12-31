@@ -27,7 +27,8 @@ describe('問題ドリルの画面', () => {
       await answer();
       expect(document.querySelectorAll('.seat')).toHaveLength(8);
       expect(screen.getByRole('status').textContent).toMatch(/正解|おしい/);
-      expect(screen.getByRole('list', { name: '理由' }).children.length).toBeGreaterThan(0);
+      expect(screen.getByRole('group', { name: 'くわしい解説' }).children.length).toBeGreaterThan(2);
+      expect(document.querySelector('.drill-spot')!.textContent).toMatch(/^あなたの席 (UTG1?|LJ|HJ|CO|BTN|SB|BB)手札/);
       fireEvent.click(button(i < 5 ? '次の問題' : '結果を見る'));
     }
     expect(screen.getByText(/結果: 5 問中/)).toBeTruthy();
@@ -78,6 +79,19 @@ describe('問題ドリルの画面', () => {
     await waitFor(() => expect(document.querySelector('.drill-after')!.textContent).not.toContain('動いています'), { timeout: 6000 });
     expect(screen.getByRole('list', { name: 'ここまでの流れ' }).children.length).toBeGreaterThan(1);
   }, 10_000);
+
+  it('人数を選ぶと席が変わり、なくなった席を選んでいたら、おまかせに戻る', async () => {
+    show(<DrillView />);
+    fireEvent.click(button('LJ'));
+    fireEvent.click(button('6 人'));
+    expect(button('UTG').getAttribute('aria-pressed')).toBe('true'); // 6 人では、LJ の席を UTG と呼ぶ
+    fireEvent.click(button('3 人'));
+    expect(button('UTG')).toBeUndefined();
+    fireEvent.click(button('すぐ表示'));
+    fireEvent.click(button('始める'));
+    await screen.findByText('の番', { exact: false });
+    expect(document.querySelectorAll('.seat')).toHaveLength(3);
+  });
 
   it('問題がない条件では始められず、計算の失敗は画面で知らせる', async () => {
     show(<DrillView />);

@@ -14,12 +14,13 @@ const toward = (degree: number): CSSProperties => {
   const a = ((90 + degree) * Math.PI) / 180;
   return { '--dx': `${Math.round(-110 * Math.cos(a))}px`, '--dy': `${Math.round(-80 * Math.sin(a))}px` } as CSSProperties;
 };
-/** スマホでは、あなたの席に重ならないよう、隣の席をこの角度まで離す */
-const WIDE = 62;
+/** スマホでは、あなたの席に重ならないよう、隣の席をこの角度まで離す（人数ごと）。少ない人数なら、同じ間隔でも重ならない */
+const WIDE: Record<number, number> = { 6: 72, 7: 66, 8: 62 };
 
-/** 8 人のテーブル。最初の at 回の行動まで進んだところを見せる。after = 答えた後の行動（答えた後だけ）、open = ほかの人の手札も見せるか。あなたの席をいつも一番下に置き、そこから時計回りに並べる。 */
+/** テーブル。最初の at 回の行動まで進んだところを見せる。after = 答えた後の行動（答えた後だけ）、open = ほかの人の手札も見せるか。あなたの席をいつも一番下に置き、そこから時計回りに並べる。 */
 export function DrillTable({ q, at, after, open }: { q: Question; at: number; after?: readonly Step[]; open?: boolean }) {
   const n = q.seats.length, me = q.seats.findIndex((s) => s.hero), { seats, pot } = tableAt(q, at, after);
+  const wide = WIDE[n] ?? 360 / n;
   const turn = q.steps[at]?.seat ?? (after ? -1 : me);
   const last = (after?.length ? after : q.steps.slice(0, at)).at(-1);
   /** 全員が降りて、あなたがポットを取ったか */
@@ -34,7 +35,7 @@ export function DrillTable({ q, at, after, open }: { q: Question; at: number; af
       {seats.map((s, i) => {
         const k = (i - me + n) % n;
         return (
-          <div key={s.name} className={`seat${s.hero ? ' hero' : ''}${i === turn ? ' active' : ''}${s.folded ? ' folded' : ''}${s.hero && won ? ' won' : ''}`} style={{ ...toward((360 / n) * k), '--k': k, ...place('', (360 / n) * k), ...place('phone-', k && WIDE + ((360 - 2 * WIDE) / (n - 2)) * (k - 1)) } as CSSProperties}>
+          <div key={s.name} className={`seat${s.hero ? ' hero' : ''}${i === turn ? ' active' : ''}${s.folded ? ' folded' : ''}${s.hero && won ? ' won' : ''}`} style={{ ...toward((360 / n) * k), '--k': k, ...place('', (360 / n) * k), ...place('phone-', k && wide + ((360 - 2 * wide) / (n - 2)) * (k - 1)) } as CSSProperties}>
             {s.folded && !s.hero && last?.seat === i && <div className="muck" aria-hidden="true"><i /><i /></div>}
             {!s.folded && s.bet > 0 && <i key={`c${s.bet}`} className="chip-fly" aria-hidden="true" />}
             {(!s.folded || (s.hero && after)) && <div className="cards">{s.hero ? COMBO_CARDS[q.combo].map((c) => <PlayingCard key={c} card={c} />) : open && q.others[i] != null ? COMBO_CARDS[q.others[i]].map((c) => <Flip key={c} card={c} />) : [0, 1].map((c) => <PlayingCard key={c} hidden small />)}</div>}

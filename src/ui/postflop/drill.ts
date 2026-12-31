@@ -1,15 +1,17 @@
 import { parseRange } from '../../engine/range';
 import type { Player, PostflopAction, PostflopConfig, SpotFacts, SpotView } from '../../solver/postflop';
-import { betName, explainPreflop, SEAT_NAMES, preflopQuestion } from './preflopDrill';
-import { PRESETS, actionLabel, bb, configFor, deal, gradeChoice, pickWeighted, targetFor, type Grade } from './model';
+import { betName, SEAT_NAMES, preflopQuestion } from './preflopDrill';
+import { PRESETS, actionLabel, configFor, deal, gradeChoice, pickWeighted, targetFor, type Grade } from './model';
 
 /** 条件を選んで連続で解く「問題ドリル」の、画面に依存しない部分（出題、理由の説明、クセの診断）。 */
 
 /** open = 自分から賭けるか、facing = 賭けられてどうするか */
 export type Kind = 'open' | 'facing';
 export interface Conditions {
-  /** 0 = プリフロップ（8 人）、4 = ターン、5 = リバー（どちらも 2 人だけ残った場面） */
+  /** 0 = プリフロップ、4 = ターン、5 = リバー（どちらも 2 人だけ残った場面） */
   street: 0 | 4 | 5;
+  /** プリフロップ: テーブルの人数 */
+  players: number;
   /** プリフロップ: スタック（0 はおまかせ）と、席の番号（-1 はおまかせ） */
   stack: number;
   seat: number;
@@ -21,7 +23,7 @@ export interface Conditions {
   /** ほかの人の行動を、1 人ずつ順番に見せるか、すぐに全部見せるか */
   flow: 'step' | 'now';
 }
-export const DEFAULTS: Conditions = { street: 0, stack: 0, seat: -1, preset: 'any', position: 'any', kind: 'any', count: 10, flow: 'step' };
+export const DEFAULTS: Conditions = { street: 0, players: 8, stack: 0, seat: -1, preset: 'any', position: 'any', kind: 'any', count: 10, flow: 'step' };
 
 /** テーブルに並べる 1 人分（UTG から BB の順）。 */
 export interface SeatInfo { name: string; hero: boolean; folded: boolean; /** 最後の行動 */ act: string; /** このストリートで出している額 */ bet: number; left: number; button: boolean }
@@ -45,6 +47,8 @@ export interface Question {
   gradePot: number;
   /** 自分の後に行動する人数（プリフロップだけで使う） */
   behind: number;
+  /** 仕掛けてきた人（プリフロップだけ）。share = そこまでする手札の割合、after = フロップから先で、あなたの方が後に動けるか */
+  foe?: { name: string; act: string; share: number; after: boolean };
   kind: Kind;
   combo: number;
   /** ここまでの行動（例: "BB がチェック"） */
@@ -192,45 +196,6 @@ export function slots(q: Question): Slot[] {
     ...find((a) => bet(a) && !a.allIn, 'raise', q.pre ? betName(raises) : free ? 'ベット' : 'レイズ'), ...find((a) => bet(a) && a.allIn, 'allin', 'オールイン'),
   ];
 }
-
-const pct = (x: number) => `${Math.round(x * 100)}%`;
-
-/** GTO の答えになる理由を、数字を使って言葉で説明する。言えるのは計算した事実だけで、推測は書かない。 */
-export function explain(q: Question): string[] {
-  const { view, facts, kind } = q, hand = handOf(q);
-  const { bestId } = gradeChoice(hand, 0, view.pot);
-  if (q.pre) return [...explainPreflop(q, bestId, hand.ev, (i) => actionLabel(view.actions[i])), ...mixed(hand.freq)];
-  const best = view.actions[bestId], out: string[] = [];
-  const river = view.board.length === 5;
-  const win = river ? '勝率' : '最後まで見たときの勝率';
-
-  if (kind === 'facing') {
-    const enough = facts.equity >= facts.need;
-    out.push(`ここまで来る相手の手札に対して、あなたの${win}は ${pct(facts.equity)}。コールに必要な勝率は ${pct(facts.need)} なので、勝率だけなら${enough ? '足りています' : '足りません'}。`);
-    if (best.kind === 'call' && !enough) out.push(river ? 'ほぼ境目なので、計算の誤差で前後する場面です。' : 'それでも、リバーでの駆け引きまで含めて計算すると、コールの方が得です。');
-    if (best.kind === 'fold' && enough) out.push(river ? 'ほぼ境目なので、計算の誤差で前後する場面です。' : 'それでも、リバーでの駆け引きまで含めて計算すると、降りる方が得です。');
-  } else {
-    out.push(`ここまで来る相手の手札に対して、あなたの${win}は ${pct(facts.equity)} です。`);
-  }
-
-  const bet = facts.bets[bestId];
-  if (bet) {
-    out.push(`「${actionLabel(best)}」には、相手の ${pct(bet.folds)} が降ります。降りなかった相手への${win}は ${pct(bet.called)} です。`);
-    out.push(bet.called >= 0.5 ? '続けてきた相手にも半分以上勝つので、強い手でチップを増やす「バリューベット」です。' : river ? '続けてきた相手には負けることが多いので、降ろして取る「ブラフ」です。' : '続けてきた相手には負けることが多いものの、降ろして取れるうえに、リバーで逆転もある「セミブラフ」に近い手です。');
-  } else {
-    // 賭けない方がいいとき: 一番ましなベットと比べる
-    const bets = facts.bets.flatMap((b, i) => (b ? [{ ...b, i }] : [])).sort((a, b) => hand.ev[b.i] - hand.ev[a.i]);
-    if (bets.length) {
-      const b = bets[0];
-      const less = hand.ev[bestId] - hand.ev[b.i];
-      out.push(`「${actionLabel(view.actions[b.i])}」にすると、相手の ${pct(b.folds)} が降りますが、降りなかった相手への${win}は ${pct(b.called)}。${less < 0.02 * view.pot ? 'EV はほとんど変わりません。' : `「${actionLabel(best)}」より ${bb(less)} 損です。`}`);
-    }
-  }
-  return [...out, ...mixed(hand.freq)];
-}
-const mixed = (freq: number[]) => (Math.max(...freq) < 0.85 ? ['この手札は、GTO でも 1 つに決めずに混ぜて打ちます。毎回同じ手を選ぶと、相手に読まれるからです。'] : []);
-
-// ---- クセの診断 ----
 
 /** 1 つの見方（例: 降りる回数）の、出題数・自分が選んだ回数・GTO が同じ手札で選ぶ平均の回数。 */
 export interface Tally { n: number; mine: number; gto: number }

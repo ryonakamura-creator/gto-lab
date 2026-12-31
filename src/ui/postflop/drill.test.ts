@@ -1,11 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { COMBO_CARDS } from '../../engine/cards';
-import { COMBO_CLASS } from '../../engine/range';
+import { COMBO_CLASS, HAND_CLASSES } from '../../engine/range';
 import { mulberry32 } from '../../engine/rng';
 import { PostflopSolver, type PostflopConfig } from '../../solver/postflop';
-import { DEFAULTS, addHabit, diceChoice, playOn, diagnose, explain, gradeOf, handOf, noHabits, questions, tableAt, slots, worthAsking, type Conditions, type DrillSolver, type Question } from './drill';
+import { DEFAULTS, addHabit, diceChoice, playOn, diagnose, gradeOf, handOf, noHabits, questions, tableAt, slots, worthAsking, type Conditions, type DrillSolver, type Question } from './drill';
 import { STACKS, raiseTo } from '../../solver/sizes';
-import { loadTable } from './preflopDrill';
+import { PLAYERS, SEAT_NAMES, loadTable, seatNames } from './preflopDrill';
+import { explain as notes } from './why';
+
+/** 解説の文章を、全部の選択肢の分つなげる */
+const explain = (q: Question): string[] => q.view.actions.flatMap((_, i) => notes(q, i).flatMap((n) => [n.head, ...n.lines]));
 
 /** ワーカーの代わりに、その場で計算する */
 const local = (): DrillSolver => {
@@ -62,6 +66,62 @@ describe('問題ドリル: 8 人のプリフロップ', () => {
       expect(node.sure[COMBO_CLASS[q.combo]]).toBe('1');
     }
     await expect(take({ stack: 20, seat: 7, kind: 'open' }, 1)).rejects.toThrow('この条件に合う問題がありません');
+  });
+});
+
+describe('人数を選んだテーブル', () => {
+  it('どの人数でも、席とポットのつじつまが合い、答えは 8 人で前の席が全員降りた場面と同じ', async () => {
+    for (const players of PLAYERS) {
+      const names = seatNames(players), { nodes } = await loadTable(40);
+      expect(names).toHaveLength(players);
+      expect(new Set(names).size).toBe(players);
+      for (const q of await take({ players, stack: 40 }, 120)) {
+        expect(q.scene).toContain(`${players} 人テーブル`);
+        expect(q.seats.map((s) => s.name)).toEqual(names);
+        expect(q.others).toHaveLength(players);
+        expect(names[q.steps[0]?.seat ?? q.seats.findIndex((s) => s.hero)]).toBe(names[0]);
+        expect(tableAt(q, 0).pot).toBeCloseTo(2.5);
+        expect(tableAt(q, 0).seats.some((s) => s.folded)).toBe(false);
+        expect(tableAt(q, q.steps.length).seats).toEqual(q.seats);
+        const line = q.steps.filter((s) => s.act !== 'フォールド').map((s) => [s.seat + 8 - players, s.bet]);
+        const node = nodes.find((n) => n.player === q.seats.findIndex((s) => s.hero) + 8 - players && JSON.stringify(n.line) === JSON.stringify(line))!;
+        expect(handOf(q).ev).toEqual(node.ev[COMBO_CLASS[q.combo]]);
+        q.view.actions.forEach((_, choice) => {
+          const after = playOn(q, choice, mulberry32(choice)), end = tableAt(q, q.steps.length, after.steps);
+          expect(end.pot).toBeCloseTo(end.seats.reduce((s, x) => s + x.bet, 0) + 1);
+          if (after.follow) expect(after.follow.seats.map((s) => s.name)).toEqual(names);
+        });
+      }
+    }
+  });
+
+  it('席の名前は CPU 対戦と同じで、ほとんどの条件に問題がある', async () => {
+    expect(seatNames(6)).toEqual(['UTG', 'HJ', 'CO', 'BTN', 'SB', 'BB']);
+    expect(seatNames(4)).toEqual(['CO', 'BTN', 'SB', 'BB']);
+    const none: string[] = [];
+    for (const players of PLAYERS) for (let seat = 8 - players; seat < 8; seat++) for (const stack of STACKS) for (const kind of ['open', 'facing'] as const)
+      await take({ players, seat, stack, kind }, 1).catch(() => none.push(`${players} ${SEAT_NAMES[seat]} ${stack} ${kind}`));
+    expect(none.filter((x) => !/ BB \d+ open$| SB (12|20) open$/.test(x))).toEqual(['4 CO 12 facing']); // 答えがはっきりする手札がない。始めると、条件を変えるように案内する
+  });
+});
+
+describe('くわしい解説', () => {
+  it('相手の手札の割合は、総当たりで数えた値と合い、文章の数字が計算と合う', async () => {
+    const { nodes } = await loadTable(60), open = nodes.find((n) => n.id === 'open:3')!, m = open.moves.indexOf('raise');
+    const share = open.freq.reduce((s, f, h) => s + (f[m] / 100) * HAND_CLASSES[h].combos, 0) / 1326;
+    const q = (await take({ stack: 60, seat: 5, kind: 'facing' }, 400)).find((x) => x.foe?.name === 'HJ' && x.steps.filter((s) => s.act !== 'フォールド').length === 1)!;
+    expect(q.foe).toMatchObject({ act: 'レイズ 2.3bb', after: true });
+    expect(q.foe!.share).toBeCloseTo(share);
+    const text = explain(q).join('');
+    expect(text).toContain(`全部の手札のうち ${Math.round(share * 100)}% です`);
+    expect(text).toContain(`${Math.round((2.3 / (2.3 + 2.3 + 2.5)) * 100)}% より多く勝てれば`);
+  });
+
+  it('間違えたときは、選んだ手と一番いい手の差を書く', async () => {
+    for (const q of await take({}, 200)) q.view.actions.forEach((a, i) => {
+      const g = gradeOf(q, i), first = notes(q, i)[0].lines.join('');
+      expect(first.includes('あなたの「')).toBe(i !== g.bestId && !a.off && g.loss >= 0.005);
+    });
   });
 });
 
