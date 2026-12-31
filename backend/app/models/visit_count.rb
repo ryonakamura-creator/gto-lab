@@ -3,7 +3,8 @@
 # 「同じ人を 2 回数えない」のはブラウザ側の役目で、その日・その週で初めてのときだけ知らせてくる（src/api/visits.ts）。
 # サーバーは人を見分けられないので、数字は目安になる（端末を 2 台使う人は 2 人に見える）。
 class VisitCount < ApplicationRecord
-  EVENTS = %w[open play].freeze
+  # open = 開いた、play = CPU 対戦を 1 ハンド終えた、drill = 問題ドリルを 1 問答えた
+  EVENTS = %w[open play drill].freeze
   # 利用者の日付で数える（サーバーの時計は UTC）
   TIME_ZONE = "Asia/Tokyo"
   DAYS = 14
@@ -28,12 +29,12 @@ class VisitCount < ApplicationRecord
     {
       days: Array.new(DAYS) do |i|
         day = today - i
-        open, play = EVENTS.map { |e| by_day[[day, e]] }
-        { date: day, open: open&.people.to_i, play: play&.people.to_i, repeaters: open&.repeaters.to_i }
+        open, play, drill = EVENTS.map { |e| by_day[[day, e]] }
+        { date: day, open: open&.people.to_i, play: play&.people.to_i, drill: drill&.people.to_i, repeaters: open&.repeaters.to_i }
       end,
       weeks: Array.new(WEEKS) do |i|
         start = this_week - i.weeks
-        { start:, open: by_week[[start, "open"]].to_i, play: by_week[[start, "play"]].to_i }
+        { start:, **EVENTS.to_h { |e| [e.to_sym, by_week[[start, e]].to_i] } }
       end
     }
   end

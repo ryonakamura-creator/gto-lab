@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { COMBO_CARDS, formatCards } from '../../engine/cards';
 import { COMBO_CLASS, HAND_CLASSES } from '../../engine/range';
 import { postflopDrill } from '../../workers/client';
+import { recordVisit } from '../../api/visits';
+import { useAuth } from '../auth';
 import { Term } from '../Term';
 import { DrillTable } from './DrillTable';
 import { DEFAULTS, addHabit, diagnose, diceChoice, explain, gradeOf, handOf, noHabits, slots, playOn, questions, type After, type Conditions, type Habits, type Question } from './drill';
@@ -58,6 +60,9 @@ export function DrillView() {
 
   const over = !!answer && more >= answer.after.steps.length;
   const waiting = !!q && at < q.steps.length;
+  // 解いた人として数える。サーバーの起動中でも送っておき、つながったときと次に答えたときに、届いていなければ送り直す
+  const { backend } = useAuth(), solved = answered.length;
+  useEffect(() => { if (solved && backend !== 'offline') void recordVisit('drill'); }, [solved, backend]);
   // 1 人ずつ動かす。フォールドは短く、賭けた行動は長めに見せる
   useEffect(() => {
     if (!q || at >= q.steps.length) return;

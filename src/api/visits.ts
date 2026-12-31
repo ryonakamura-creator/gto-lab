@@ -6,13 +6,15 @@ import { postVisit } from './client';
  * 誰が使ったかは送らない。「今日・今週もう数えたか」はこのブラウザの中だけで覚え、
  * 初めてのときだけ「1 人増えた」と知らせる。サーバーに残るのは合計の数だけ（backend/app/models/visit_count.rb）。
  */
-export type VisitEvent = 'open' | 'play';
+/** open = 開いた、play = CPU 対戦を 1 ハンド終えた、drill = 問題ドリルを 1 問答えた */
+export type VisitEvent = 'open' | 'play' | 'drill';
 interface Memory {
   /** 初めて来た日 */
   first?: string;
   /** それぞれ、最後に数えた日 */
   open?: string;
   play?: string;
+  drill?: string;
   /** 運営者のブラウザなど、数えないようにしたか */
   off?: boolean;
 }

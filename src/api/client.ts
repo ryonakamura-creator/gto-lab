@@ -1,3 +1,4 @@
+import type { VisitEvent } from './visits';
 /**
  * Rails API のクライアント。
  *
@@ -149,14 +150,14 @@ export const askCoach = (decisionId: number) => request<CoachResult>('POST', `/d
  * 利用者数を 1 人分足す（誰かは送らない。src/api/visits.ts）。
  * サーバーが寝ている間に画面を閉じられても届きやすいように、事前確認（CORS のプリフライト）が要らない形で送り、keepalive を付ける。
  */
-export async function postVisit(event: 'open' | 'play', firstInWeek: boolean, repeater: boolean): Promise<void> {
+export async function postVisit(event: VisitEvent, firstInWeek: boolean, repeater: boolean): Promise<void> {
   const body = new URLSearchParams({ event, first_in_week: firstInWeek ? '1' : '0', repeater: repeater ? '1' : '0' });
   const res = await fetch(`${BASE}/api/visits`, { method: 'POST', body, keepalive: true, credentials: 'omit' });
   if (!res.ok) throw new ApiError(`HTTP ${res.status}`, res.status);
 }
 export interface VisitReport {
-  /** 新しい順。repeaters は open のうち、前の日までに来たことがある人 */
-  days: { date: string; open: number; play: number; repeaters: number }[];
-  weeks: { start: string; open: number; play: number }[];
+  /** 新しい順。drill は、サーバーが古い間は付いてこない。repeaters は open のうち、前の日までに来たことがある人 */
+  days: { date: string; open: number; play: number; drill?: number; repeaters: number }[];
+  weeks: { start: string; open: number; play: number; drill?: number }[];
 }
 export const fetchVisits = () => request<VisitReport>('GET', '/visits');

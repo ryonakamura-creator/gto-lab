@@ -18,17 +18,18 @@ RSpec.describe "利用者数 API", type: :request do
       visit!("open", first_in_week: 1)
       visit!("open", first_in_week: 0, repeater: 1)
       visit!("play", first_in_week: 1)
+      2.times { visit!("drill", first_in_week: 1) }
       expect(response).to have_http_status(:no_content)
 
       get "/api/visits", headers: auth_headers(owner)
       expect(json["days"].size).to eq 14
       expect(json["days"].first(3)).to eq [
-        { "date" => "2026-12-30", "open" => 2, "play" => 1, "repeaters" => 1 },
-        { "date" => "2026-12-29", "open" => 1, "play" => 0, "repeaters" => 0 },
-        { "date" => "2026-12-28", "open" => 0, "play" => 0, "repeaters" => 0 }
+        { "date" => "2026-12-30", "open" => 2, "play" => 1, "drill" => 2, "repeaters" => 1 },
+        { "date" => "2026-12-29", "open" => 1, "play" => 0, "drill" => 0, "repeaters" => 0 },
+        { "date" => "2026-12-28", "open" => 0, "play" => 0, "drill" => 0, "repeaters" => 0 }
       ]
       # 29 日と 30 日の両方に来た人は、週では 1 人
-      expect(json["weeks"].first).to eq("start" => "2026-12-28", "open" => 2, "play" => 1)
+      expect(json["weeks"].first).to eq("start" => "2026-12-28", "open" => 2, "play" => 1, "drill" => 2)
     end
   end
 
