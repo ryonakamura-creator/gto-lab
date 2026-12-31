@@ -6,10 +6,11 @@ import { recordVisit } from '../../api/visits';
 import { useAuth } from '../auth';
 import { Term } from '../Term';
 import { DrillTable } from './DrillTable';
-import { DEFAULTS, addHabit, diagnose, diceChoice, explain, gradeOf, handOf, noHabits, slots, playOn, questions, type After, type Conditions, type Habits, type Question } from './drill';
+import { DEFAULTS, addHabit, diagnose, diceChoice, gradeOf, handOf, noHabits, slots, playOn, questions, type After, type Conditions, type Habits, type Question } from './drill';
 import { PRESETS, actionColors, actionLabel, bb, classCells, type Grade } from './model';
 import { BB, SB, STACKS, canOpenShove } from '../../solver/sizes';
-import { SEAT_NAMES } from './preflopDrill';
+import { PLAYERS, SEAT_NAMES, seatNames } from './preflopDrill';
+import { explain } from './why';
 import { ComboTable, StrategyGrid } from './StrategyGrid';
 
 interface Answered { q: Question; choice: number; grade: Grade; after: After }
@@ -22,14 +23,17 @@ const MARK = { good: '○', ok: '△', bad: '×' } as const;
 const VERDICT = { good: '○ 正解', ok: '△ おしい（小さなミス）', bad: '× 不正解' } as const;
 
 const CHOICES = {
-  street: [[0, 'プリフロップ（8 人）'], [5, 'リバー'], [4, 'ターン（計算に 10 秒ほど）']],
+  street: [[0, 'プリフロップ'], [5, 'リバー'], [4, 'ターン（計算に 10 秒ほど）']],
+  players: PLAYERS.map((n) => [n, `${n} 人`] as const),
   stack: [[0, 'おまかせ（全部）'], ...STACKS.map((s) => [s, `${s}bb`] as const)],
-  seat: [[-1, 'おまかせ'], ...SEAT_NAMES.map((n, i) => [i, n] as const)],
   position: [['any', 'おまかせ'], ['oop', '先に行動'], ['ip', '後で行動']],
   kind: [['any', 'おまかせ'], ['open', '自分から仕掛けるか'], ['facing', '仕掛けられたら']],
   flow: [['step', '1 人ずつ動く'], ['now', 'すぐ表示']],
   count: [[5, '5 問'], [10, '10 問'], [20, '20 問'], [200, '200 問']],
 } as const;
+
+/** 人数を変える。なくなった席を選んでいたら、おまかせに戻す */
+const withPlayers = (c: Conditions, players: number): Conditions => ({ ...c, players, seat: c.seat >= SEAT_NAMES.length - players ? c.seat : -1 });
 
 /** 選んだ条件で続けて出題し、正解・理由・GTO の割合を見せ、最後に自分のクセを診断する。 */
 export function DrillView() {
@@ -153,22 +157,30 @@ export function DrillView() {
     <div className="field">
       <label id={`drill-${key}`}>{label}</label>
       <div className="seg" role="group" aria-labelledby={`drill-${key}`}>
-        {CHOICES[key].map(([v, text]) => <button key={v} aria-pressed={cond[key] === v} onClick={() => setCond({ ...cond, [key]: v })}>{text}</button>)}
+        {CHOICES[key].map(([v, text]) => <button key={v} aria-pressed={cond[key] === v} onClick={() => setCond(key === 'players' ? withPlayers(cond, v as number) : { ...cond, [key]: v })}>{text}</button>)}
       </div>
     </div>
   );
 
   if (phase === 'setup') {
-    const seen = diagnose(habits), pre = cond.street === 0;
-    const empty = pre && cond.kind === 'open' && (cond.seat === BB || (cond.seat === SB && cond.stack > 0 && canOpenShove(cond.stack))) ? `${SEAT_NAMES[cond.seat]} から仕掛ける問題は、この条件にはありません。席か、スタックか、問題の種類を変えてください。` : '';
+    const seen = diagnose(habits), pre = cond.street === 0, names = seatNames(cond.players), gone = SEAT_NAMES.length - cond.players;
+    const empty = pre && cond.kind === 'open' && (cond.seat === BB || (cond.seat === SB && cond.stack > 0 && canOpenShove(cond.stack))) ? `${names[cond.seat - gone]} から仕掛ける問題は、この条件にはありません。席か、スタックか、問題の種類を変えてください。` : '';
     return (
       <div className="stack">
         <section className="panel">
           <h2>問題ドリル</h2>
-          <p className="sub">8 人のテーブルで、あなたの番が来た場面が続けて出ます。答えると、正解かどうか、<Term id="gto">GTO</Term> の割合、<b>その理由</b>が出ます。最後に、<b>あなたのクセ</b>を診断します。</p>
+          <p className="sub">ポーカーのテーブルで、あなたの番が来た場面が続けて出ます。答えると、正解かどうか、<Term id="gto">GTO</Term> の割合、<b>その理由</b>が出ます。最後に、<b>あなたのクセ</b>を診断します。</p>
           <div className="drill-setup">
             {seg('street', 'どこを練習するか')}
-            {pre ? <>{seg('stack', 'みんなのスタック')}{seg('seat', 'あなたの席')}</> : (
+            {pre ? <>
+              {seg('players', 'テーブルの人数')}{seg('stack', 'みんなのスタック')}
+              <div className="field">
+                <label id="drill-seat">あなたの席</label>
+                <div className="seg" role="group" aria-labelledby="drill-seat">
+                  {[[-1, 'おまかせ'] as const, ...names.map((n, i) => [i + gone, n] as const)].map(([v, text]) => <button key={v} aria-pressed={cond.seat === v} onClick={() => setCond({ ...cond, seat: v })}>{text}</button>)}
+                </div>
+              </div>
+            </> : (
             <div className="field">
               <label htmlFor="drill-preset">場面（2 人だけ残っています）</label>
               <select id="drill-preset" value={cond.preset} style={{ alignSelf: 'flex-start' }} onChange={(e) => setCond({ ...cond, preset: e.target.value })}>
@@ -184,7 +196,7 @@ export function DrillView() {
           {empty && <p className="error" role="alert">{empty}</p>}
           <button className="btn big" disabled={!!empty} onClick={start}>始める</button>
           <p className="hint" style={{ marginTop: 14 }}>{pre
-            ? 'トーナメントの場面です（BB が 1bb のアンティを払います）。普通に配って打ったときと同じ割合で、いろいろな場面が出ます。答えは近似です。争うのは 3 人までとし、レイズの大きさは場面ごとに 1 種類に絞り、フロップから先の取り分は見積もっています。見積もりを変えると正誤が入れ替わった手札は、出題しません。'
+            ? 'トーナメントの場面です（BB が 1bb のアンティを払います）。普通に配って打ったときと同じ割合で、いろいろな場面が出ます。答えは近似です。争うのは 3 人までとし、レイズの大きさは場面ごとに 1 種類に絞り、フロップから先の取り分は見積もっています。見積もりを変えると正誤が入れ替わった手札は、出題しません。人数を減らすと、前の席からなくなります。'
             : 'それまでのストリートは、2 人ともチェックした設定です。2 人のレンジは、よくある形を手で書いた例です。'}</p>
         </section>
         {seen.length > 0 && (
@@ -278,12 +290,16 @@ export function DrillView() {
             {!waiting && !answer && buttons.some((x) => x.at === null) && <p className="drill-none">薄いボタンは、この場面では選べない手です。</p>}
             {pick && <div key={no} className="drill-mix" aria-hidden="true">{pick.freq.map((f, i) => <i key={i} style={{ width: `${f * 100}%`, background: colors[i] }} />)}</div>}
             {answer && (
-              <div ref={feedback} className={`feedback ${answer.grade.kind}`} style={{ marginTop: 14 }} role="status">
+              <div className={`feedback ${answer.grade.kind}`} style={{ marginTop: 14 }}>
+                <div ref={feedback} role="status">
                 <div className="title">{VERDICT[answer.grade.kind]}</div>
                 <div>{q.view.actions[answer.choice].off ?? (answer.choice === answer.grade.bestId ? '一番いい手です。' : answer.grade.loss < 0.005 ? '一番いい手と EV が同じです。' : `一番いい「${actionLabel(q.view.actions[answer.grade.bestId])}」より ${answer.grade.loss.toFixed(2)}bb${q.pre ? ' ' : `（ポットの ${(answer.grade.share * 100).toFixed(1)}%）`}少ない手です。${answer.grade.kind === 'good' ? 'この差は計算の誤差の範囲とみなします。' : ''}`)}</div>
-                <ul className="drill-why" aria-label="理由">{explain(q).map((t) => <li key={t}>{t}</li>)}</ul>
                 {answer.after.text && <p className="drill-after">{over ? answer.after.text : 'ほかの人が動いています…'}</p>}
                 <button className="btn" style={{ marginTop: 12 }} onClick={next}>{answered.length >= total ? '結果を見る' : follow ? 'このハンドの続きへ' : '次の問題'}</button>
+                </div>
+                <div className="drill-why" role="group" aria-label="くわしい解説">
+                  {explain(q, answer.choice).map((n) => <section key={n.head}><h4>{n.head}</h4>{n.lines.map((t) => <p key={t}>{t}</p>)}</section>)}
+                </div>
                 <div className="hint" style={{ marginTop: 8 }}>ボタンの数字は、GTO がその手を選ぶ割合と EV（bb）です。{pick && Math.max(...pick.freq) < 0.85 && ` 乱数 ${q.dice} のとおりに混ぜるなら、「${actionLabel(q.view.actions[dice])}」を選びます（数が大きいほど攻める手）。`}</div>
               </div>
             )}
@@ -292,7 +308,8 @@ export function DrillView() {
       </section>
       {answer && (
         <section key={no} className="panel drill-range">
-          <h3>この場面の、あなたのレンジ全体の GTO（白枠があなたの手札）</h3>
+          <h3>この場面の、あなたのレンジ全体の GTO</h3>
+          <p className="drill-spot"><span>あなたの席 <b>{answer.q.place}</b></span><span>手札 <b>{formatCards(COMBO_CARDS[answer.q.combo])}</b>（白枠）</span><span>{situation(answer.q)}</span></p>
           <div className="pf-result">
             <div><StrategyGrid cells={cells} actions={answer.q.view.actions} selected={selected} highlight={COMBO_CLASS[answer.q.combo]} onSelect={setSelected} /></div>
             {cell && <ComboTable cell={answer.q.pre ? { ...cell, hands: [cell.hands.find((h) => h.combo === answer.q.combo) ?? cell.hands[0]] } : cell} label={HAND_CLASSES[selected!].label} actions={answer.q.view.actions} mark={answer.q.combo} />}
@@ -301,6 +318,12 @@ export function DrillView() {
       )}
     </div>
   );
+}
+
+/** ここまでの流れを、フォールドを除いて短くまとめる */
+function situation(q: Question): string {
+  const did = q.steps.filter((s) => s.act !== 'フォールド').map((s) => `${q.seats[s.seat].hero ? 'あなた' : q.seats[s.seat].name} ${s.act}`);
+  return did.length ? did.join(' → ') : q.pre ? '前の人は全員フォールド' : 'あなたが最初に動く';
 }
 
 function Marks({ answered, total, now }: { answered: Answered[]; total: number; now?: number }) {

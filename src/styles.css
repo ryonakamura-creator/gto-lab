@@ -381,7 +381,10 @@ a.btn { text-decoration: none; }
 @keyframes drill-rise { from { opacity: 0; transform: translateY(14px); } }
 @keyframes drill-wave { from { transform: scaleY(0); opacity: 0; } }
 @keyframes drill-pop { from { opacity: 0; transform: translateY(6px) scale(1.25); } }
-.drill-why { margin: 10px 0 0; padding-left: 20px; line-height: 1.7; }
+.drill-why { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 14px 24px; margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--border); }
+.drill-why h4 { margin: 0 0 4px; font-size: 14px; }
+.drill-why p { margin: 0 0 4px; line-height: 1.7; }
+.drill-spot { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 0 0 12px; }
 .habit { padding: 12px 0; border-bottom: 1px solid var(--border); }
 .habit:last-child { border-bottom: 0; }
 .habit-bar { position: relative; height: 10px; margin: 8px 0; border-radius: 5px; background: var(--surface-3); }
