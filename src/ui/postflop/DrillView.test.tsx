@@ -14,7 +14,7 @@ beforeEach(noServer);
 afterEach(reset);
 /** 表に 169 個のボタンがあり、getByRole では遅いので、文字で探す。 */
 const button = (name: string) => [...document.querySelectorAll('button')].find((b) => b.textContent.startsWith(name))!;
-const answer = async () => { await screen.findByText('の番', { exact: false }); fireEvent.click(document.querySelector('.pf-choice')!); };
+const answer = async () => { await waitFor(() => expect(document.querySelector('.pf-choice')).toBeTruthy()); fireEvent.click(document.querySelector('.pf-choice')!); };
 
 describe('問題ドリルの画面', () => {
   it('5 問解くと、正誤と理由が出て、最後に結果とクセが出る', async () => {
@@ -71,7 +71,7 @@ describe('問題ドリルの画面', () => {
     fireEvent.click(button('1 人ずつ動く'));
     fireEvent.click(button('UTG'));
     fireEvent.click(button('始める'));
-    await screen.findByText('の番', { exact: false });
+    await waitFor(() => expect(document.querySelector('.pf-choice.act-raise')).toBeTruthy());
     const faces = () => document.querySelectorAll('.pcard:not(.back)').length;
     expect(faces()).toBe(2);
     fireEvent.click(document.querySelector('.pf-choice.act-raise')!);
