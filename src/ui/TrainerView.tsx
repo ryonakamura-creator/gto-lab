@@ -4,6 +4,7 @@ import { HAND_CLASSES, classOfCards } from '../engine/range';
 import type { PushFoldSolution } from '../solver/pushfold';
 import { solver } from '../workers/client';
 import { PlayingCard } from './PlayingCard';
+import { DrillView } from './postflop/DrillView';
 import { PostflopTrainer } from './postflop/PostflopTrainer';
 import { RangeGrid } from './RangeGrid';
 import { Switcher } from './Switcher';
@@ -36,7 +37,7 @@ function dealSpot(): Spot {
 }
 
 export function TrainerView() {
-  return <Switcher label="練習の種類" items={[{ label: 'プリフロップ（オールイン）', view: () => <PushFoldTrainer /> }, { label: 'ターン・リバー', view: () => <PostflopTrainer /> }]} />;
+  return <Switcher label="練習の種類" items={[{ label: '問題ドリル', view: () => <DrillView /> }, { label: '2 人のオールイン', view: () => <PushFoldTrainer /> }, { label: 'ターン・リバーの対戦', view: () => <PostflopTrainer /> }]} />;
 }
 
 function PushFoldTrainer() {

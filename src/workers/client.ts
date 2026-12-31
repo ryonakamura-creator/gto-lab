@@ -4,7 +4,7 @@ import type { CpuStyle } from '../game/cpu';
 import type { Analysis, CpuDecision } from '../game/ev';
 import type { HandState } from '../game/holdem';
 import type { CfrVariant } from '../solver/cfr';
-import type { LineMove, LineView, Player, PostflopConfig, SpotView } from '../solver/postflop';
+import type { LineMove, LineView, Player, PostflopConfig, SpotFacts, SpotView } from '../solver/postflop';
 import type { PushFoldParams, PushFoldSolution } from '../solver/pushfold';
 import type { KuhnResult, PostflopResult, SerializablePlayer, WorkerRequest, WorkerResponse } from './protocol';
 
@@ -83,6 +83,11 @@ class SolverClient {
     return this.call({ type: 'postflop-view', path });
   }
 
+  /** 最後に解いた答えの、その場面の説明に使う数字。 */
+  postflopFacts(path: number[], combo: number): Promise<SpotFacts> {
+    return this.call({ type: 'postflop-facts', path, combo });
+  }
+
   /** 最後に解いた答えの上で、実際に打たれた手をたどる。 */
   postflopLine(line: LineMove[], hero: Player, combo: number): Promise<LineView> {
     return this.call({ type: 'postflop-line', line, hero, combo });
@@ -97,3 +102,4 @@ export const solver = new SolverClient(true);
 /** ターン・リバーの計算は長く、答えも 1 つずつしか持てないので、画面ごとに別のワーカーを使う（使うまで読み込まない）。 */
 export const postflopSolver = new SolverClient(false);
 export const postflopTrainer = new SolverClient(false);
+export const postflopDrill = new SolverClient(false);

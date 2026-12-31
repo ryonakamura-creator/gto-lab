@@ -336,6 +336,47 @@ export class PostflopSolver {
 
   // ---- 画面に見せる ----
 
+  /** その場面で「なぜその手がいいか」を説明するための数字。combo は、これから行動する人の手札。 */
+  facts(path: number[], combo: number): SpotFacts {
+    const { node, board, reach } = this.reachAt(path);
+    if (node.type !== 'action') throw new Error('行動する場面ではありません');
+    const q = (1 - node.player) as Player, n = this.hands[q].length;
+    const mine = COMBO_CARDS[combo], dead = [...board, ...mine];
+    // 相手の手札ごとの、最後まで見たときの勝率（引き分けは半分）。カードが重なる手札は除く
+    const hit = Float64Array.from(reach[q], (r, h) => (r > 0 && !dead.includes(this.cards[q][2 * h]) && !dead.includes(this.cards[q][2 * h + 1]) ? r : 0));
+    const won = new Float64Array(n), seen = new Float64Array(n);
+    const boards = board.length === 5 ? [board] : Array.from({ length: 52 }, (_, c) => c).filter((c) => !dead.includes(c)).map((c) => [...board, c]);
+    for (const b of boards) {
+      const my = evaluate([...mine, ...b]);
+      for (let h = 0; h < n; h++) {
+        const x = this.cards[q][2 * h], y = this.cards[q][2 * h + 1];
+        if (!hit[h] || (b.length > board.length && (x === b[4] || y === b[4]))) continue;
+        const theirs = evaluate([x, y, ...b]);
+        won[h] += my > theirs ? 1 : my === theirs ? 0.5 : 0;
+        seen[h]++;
+      }
+    }
+    /** 手札ごとの重みを keep 倍したレンジの、重みの合計と勝率 */
+    const against = (keep: (h: number) => number) => {
+      let mass = 0, win = 0;
+      for (let h = 0; h < n; h++) if (hit[h]) { const w = hit[h] * keep(h); mass += w; win += w * won[h] / seen[h]; }
+      return { mass, equity: mass > 0 ? win / mass : 0 };
+    };
+    const all = against(() => 1);
+    return {
+      equity: all.equity,
+      need: node.toCall > 0 ? node.toCall / (this.config.pot + node.spent[0] + node.spent[1] + node.toCall) : 0,
+      bets: node.actions.map((a, i) => {
+        const child = node.children[i];
+        if ((a.kind !== 'bet' && a.kind !== 'raise') || child.type !== 'action') return null;
+        const sigma = new Float64Array(n * child.actions.length), fold = child.actions.findIndex((x) => x.kind === 'fold');
+        PostflopSolver.normalize(child.sum, child.actions.length, n, sigma);
+        const on = against((h) => 1 - sigma[fold * n + h]);
+        return { folds: 1 - on.mass / all.mass, called: on.equity };
+      }),
+    };
+  }
+
   /** 実際に打たれた手を順にたどる。同じ大きさのベットが木になければ、一番近いものとみなす。 */
   follow(line: LineMove[], hero: Player, combo: number): LineView {
     const path: number[] = [];
@@ -358,8 +399,8 @@ export class PostflopSolver {
     }
   }
 
-  /** path は、たどった選択肢の番号（配られたカードの所は、カードの番号）。 */
-  view(path: number[]): SpotView {
+  /** 選択肢をたどり、着いた地点と、2 人がそこまで来る重みを返す。 */
+  private reachAt(path: number[]) {
     let node = this.root;
     let board = [...this.config.board], start = 0;
     const reach: [Float64Array, Float64Array] = [this.weights[0].slice(), this.weights[1].slice()];
@@ -379,6 +420,12 @@ export class PostflopSolver {
         node = node.children[at];
       } else throw new Error('この先はありません');
     }
+    return { node, board, start, reach };
+  }
+
+  /** path は、たどった選択肢の番号（配られたカードの所は、カードの番号）。 */
+  view(path: number[]): SpotView {
+    const { node, board, start, reach } = this.reachAt(path);
     const spent = node.spent;
     const common = { board, pot: this.config.pot + spent[0] + spent[1], stacks: [this.config.stack - spent[0], this.config.stack - spent[1]] as [number, number], street: [spent[0] - start, spent[1] - start] as [number, number] };
     if (node.type === 'chance') return { ...common, type: 'chance', cards: node.cards };
@@ -418,6 +465,15 @@ export interface LineView {
   rare: boolean;
   /** 同じ大きさのベットが木になく、離れた大きさで代わりに計算した。 */
   approx: boolean;
+}
+/** 場面の説明に使う数字（すべて 0〜1）。 */
+export interface SpotFacts {
+  /** 相手がここまで来る手札に対する、最後まで見たときの勝率 */
+  equity: number;
+  /** コールで損しないために必要な勝率（コールがなければ 0） */
+  need: number;
+  /** 選択肢ごとの、賭けたときに相手が降りる割合と、降りなかった相手への勝率。賭けない手は null */
+  bets: ({ folds: number; called: number } | null)[];
 }
 export interface HandView {
   /** コンボ番号（COMBO_CARDS） */
