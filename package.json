@@ -13,6 +13,7 @@
     "typecheck": "tsc -b --noEmit",
     "lint": "eslint . --max-warnings 0 --cache --cache-location node_modules/.cache/eslint/",
     "gen:equity": "tsx scripts/gen-preflop-equity.ts",
+    "gen:table": "tsx scripts/gen-table.ts",
     "bench": "tsx scripts/bench.ts",
     "threads": "tsx scripts/threads/index.ts",
     "threads:login": "tsx scripts/threads/login-cli.ts"

@@ -1,0 +1,45 @@
+// @vitest-environment jsdom
+import { fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { reset } from '../testing';
+import { DrillView } from './DrillView';
+import { loadTable } from './preflopDrill';
+
+vi.mock('../../workers/client', () => ({ postflopDrill: { postflop: () => Promise.reject(new Error('計算できませんでした')) } }));
+// 答えのファイルは大きく、混んでいると最初の読み込みに 1 秒以上かかる
+beforeAll(loadTable);
+afterEach(reset);
+/** 表に 169 個のボタンがあり、getByRole では遅いので、文字で探す。 */
+const button = (name: string) => [...document.querySelectorAll('button')].find((b) => b.textContent.startsWith(name))!;
+const answer = async () => { await screen.findByText('あなたの番', { exact: false, selector: '.pf-log' }); fireEvent.click(document.querySelector('.pf-choice')!); };
+
+describe('問題ドリルの画面', () => {
+  it('5 問解くと、正誤と理由が出て、最後に結果とクセが出る', async () => {
+    render(<DrillView />);
+    fireEvent.click(button('5 問'));
+    fireEvent.click(button('始める'));
+    for (let i = 1; i <= 5; i++) {
+      expect(await screen.findByText(`${i} / 5 問目`)).toBeTruthy();
+      await answer();
+      expect(document.querySelectorAll('.seat')).toHaveLength(6);
+      expect(screen.getByRole('status').textContent).toMatch(/正解|おしい/);
+      expect(screen.getByRole('list', { name: '理由' }).children.length).toBeGreaterThan(0);
+      fireEvent.click(button(i < 5 ? '次の問題' : '結果を見る'));
+    }
+    expect(screen.getByText(/結果: 5 問中/)).toBeTruthy();
+    expect(screen.getByText('今回のクセ')).toBeTruthy();
+    fireEvent.click(button('条件を変える'));
+    expect(screen.getByText('これまでのクセ（通算）')).toBeTruthy();
+  });
+
+  it('問題がない条件では始められず、計算の失敗は画面で知らせる', async () => {
+    render(<DrillView />);
+    fireEvent.click(button('BB'));
+    fireEvent.click(button('自分から仕掛けるか'));
+    expect(screen.getByRole('alert').textContent).toContain('BB から仕掛ける問題は');
+    expect(button('始める').disabled).toBe(true);
+    fireEvent.click(button('リバー'));
+    fireEvent.click(button('始める'));
+    expect((await screen.findByRole('alert')).textContent).toBe('計算できませんでした');
+  });
+});

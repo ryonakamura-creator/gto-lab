@@ -1,0 +1,271 @@
+import { useEffect, useRef, useState } from 'react';
+import { COMBO_CARDS, formatCards } from '../../engine/cards';
+import { COMBO_CLASS, HAND_CLASSES } from '../../engine/range';
+import { postflopDrill } from '../../workers/client';
+import { Term } from '../Term';
+import { DrillTable } from './DrillTable';
+import { DEFAULTS, addHabit, diagnose, explain, gradeOf, handOf, noHabits, questions, type Conditions, type Habits, type Question } from './drill';
+import { PRESETS, actionLabel, bb, classCells, type Grade } from './model';
+import { SEAT_NAMES } from './preflopDrill';
+import { ComboTable, StrategyGrid } from './StrategyGrid';
+
+interface Answered { q: Question; choice: number; grade: Grade }
+
+const HABITS_KEY = 'gto-lab:drill-habits';
+const COND_KEY = 'gto-lab:drill-conditions';
+const load = <T extends object>(key: string, base: T): T => { try { return { ...base, ...(JSON.parse(localStorage.getItem(key) ?? '{}') as Partial<T>) }; } catch { return base; } };
+const store = (key: string, v: unknown) => { try { localStorage.setItem(key, JSON.stringify(v)); } catch { /* 保存できなくても解ける */ } };
+const MARK = { good: '○', ok: '△', bad: '×' } as const;
+const VERDICT = { good: '○ 正解', ok: '△ おしい（小さなミス）', bad: '× 不正解' } as const;
+
+const CHOICES = {
+  street: [[0, 'プリフロップ（6 人）'], [5, 'リバー'], [4, 'ターン（計算に 10 秒ほど）']],
+  stack: [[0, 'おまかせ'], [10, '10bb'], [15, '15bb'], [20, '20bb']],
+  seat: [[-1, 'おまかせ'], ...SEAT_NAMES.map((n, i) => [i, n] as const)],
+  position: [['any', 'おまかせ'], ['oop', '先に行動'], ['ip', '後で行動']],
+  kind: [['any', 'おまかせ'], ['open', '自分から仕掛けるか'], ['facing', '仕掛けられたら']],
+  count: [[5, '5 問'], [10, '10 問'], [20, '20 問']],
+} as const;
+
+/** 選んだ条件で続けて出題し、正解・理由・GTO の割合を見せ、最後に自分のクセを診断する。 */
+export function DrillView() {
+  const [cond, setCond] = useState<Conditions>(() => load(COND_KEY, DEFAULTS));
+  const [phase, setPhase] = useState<'setup' | 'play' | 'result'>('setup');
+  const [q, setQ] = useState<Question | null>(null);
+  const [answered, setAnswered] = useState<Answered[]>([]);
+  const [total, setTotal] = useState(0);
+  const [retry, setRetry] = useState(false);
+  const [progress, setProgress] = useState('');
+  const [error, setError] = useState('');
+  const [habits, setHabits] = useState<Habits>(() => load(HABITS_KEY, noHabits()));
+  const [selected, setSelected] = useState<number>();
+  /** 次の問題を出す関数。解いている間に、裏で 1 問先まで用意しておく */
+  const source = useRef<(() => Promise<Question>) | null>(null);
+  /** 画面を離れた後や、やめた後に届いた問題を捨てるための番号 */
+  const run = useRef(0);
+  useEffect(() => () => { run.current++; }, []);
+  useEffect(() => store(HABITS_KEY, habits), [habits]);
+  useEffect(() => store(COND_KEY, cond), [cond]);
+
+  const last = answered.at(-1);
+  const answer = q && last?.q === q ? last : null;
+
+  const show = async (id: number) => {
+    setQ(null); setError(''); setSelected(undefined);
+    try {
+      const next = await source.current!();
+      if (run.current === id) setQ(next);
+    } catch (e) { if (run.current === id) setError((e as Error).message); }
+  };
+
+  const begin = (next: () => Promise<Question>, count: number, isRetry: boolean) => {
+    source.current = next;
+    setAnswered([]); setTotal(count); setRetry(isRetry); setPhase('play'); setProgress('');
+    void show(++run.current);
+  };
+
+  const start = () => {
+    const id = run.current + 1; // begin が付ける番号
+    let made = 0;
+    const gen = questions(postflopDrill, cond, Math.random, (it, share) => { if (run.current === id) setProgress(`（${it} 回計算、誤差 ${(share * 100).toFixed(1)}%）`); });
+    const make = async () => { made++; return (await gen.next()).value; };
+    let ready: Promise<Question> | null = null;
+    begin(async () => {
+      const now = await (ready ?? make());
+      ready = made < cond.count && run.current === id ? make() : null;
+      ready?.catch(() => { /* 失敗は、その問題を出すときに知らせる */ });
+      return now;
+    }, cond.count, false);
+  };
+
+  const again = () => {
+    const list = answered.filter((a) => a.grade.kind !== 'good').map((a) => a.q);
+    let at = 0;
+    begin(() => Promise.resolve(list[at++]), list.length, true);
+  };
+
+  const choose = (choice: number) => {
+    if (!q || answer) return;
+    setAnswered((xs) => [...xs, { q, choice, grade: gradeOf(q, choice) }]);
+    setSelected(COMBO_CLASS[q.combo]);
+    // 解き直しは答えを知っているので、クセには数えない
+    if (!retry) setHabits((h) => addHabit(h, q, choice));
+  };
+  const quit = () => { run.current++; setQ(null); setPhase(answered.length ? 'result' : 'setup'); };
+  const next = () => { if (answered.length >= total) { setQ(null); setPhase('result'); } else void show(run.current); };
+
+  // キーボード: 数字で選び、Enter か Space で次へ（ボタンを選んでいるときの Enter は、そのボタンに任せる）
+  const keys = useRef({ choose, next, q, answer });
+  keys.current = { choose, next, q, answer };
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || (e.target as HTMLElement).closest('input, textarea, select, button, a, summary')) return;
+      const k = keys.current, i = Number(e.key) - 1;
+      if (k.q && !k.answer && i >= 0 && i < k.q.view.actions.length) k.choose(i);
+      else if (k.answer && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); k.next(); }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  const seg = <K extends keyof typeof CHOICES>(key: K, label: string) => (
+    <div className="field">
+      <label id={`drill-${key}`}>{label}</label>
+      <div className="seg" role="group" aria-labelledby={`drill-${key}`}>
+        {CHOICES[key].map(([v, text]) => <button key={v} aria-pressed={cond[key] === v} onClick={() => setCond({ ...cond, [key]: v })}>{text}</button>)}
+      </div>
+    </div>
+  );
+
+  if (phase === 'setup') {
+    const seen = diagnose(habits), pre = cond.street === 0;
+    const empty = !pre || cond.kind === 'any' ? '' : cond.kind === 'open' && (cond.seat === 5 || (cond.seat === 4 && cond.stack > 10)) ? `${SEAT_NAMES[cond.seat]} から仕掛ける問題は、この条件にはありません。席か、問題の種類を変えてください。`
+      : cond.kind === 'facing' && cond.seat === 0 && cond.stack === 10 ? '10bb の UTG は最初に行動するので、仕掛けられる問題がありません。席か、問題の種類を変えてください。' : '';
+    return (
+      <div className="stack">
+        <section className="panel">
+          <h2>問題ドリル</h2>
+          <p className="sub">6 人のテーブルで、あなたの番が来た場面が続けて出ます。答えると、正解かどうか、<Term id="gto">GTO</Term> の割合、<b>その理由</b>が出ます。最後に、<b>あなたのクセ</b>を診断します。</p>
+          <div className="drill-setup">
+            {seg('street', 'どこを練習するか')}
+            {pre ? <>{seg('stack', 'みんなのスタック')}{seg('seat', 'あなたの席')}</> : (
+            <div className="field">
+              <label htmlFor="drill-preset">場面（2 人だけ残っています）</label>
+              <select id="drill-preset" value={cond.preset} style={{ alignSelf: 'flex-start' }} onChange={(e) => setCond({ ...cond, preset: e.target.value })}>
+                <option value="any">おまかせ</option>{PRESETS.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
+              </select>
+            </div>
+            )}
+            {seg('kind', '問題の種類')}
+            {!pre && seg('position', 'あなたの順番')}
+            {seg('count', '問題の数')}
+          </div>
+          {empty && <p className="error" role="alert">{empty}</p>}
+          <button className="btn big" disabled={!!empty} onClick={start}>始める</button>
+          <p className="hint" style={{ marginTop: 14 }}>{pre
+            ? 'トーナメントでよくある、短いスタックの場面です（BB が 1bb のアンティを払います）。答えは近似です。3 人以上がフロップへ進む展開は省き、フロップから先の取り分は見積もっています。見積もりを変えると正誤が入れ替わった手札は、出題しません。'
+            : 'それまでのストリートは、2 人ともチェックした設定です。2 人のレンジは、よくある形を手で書いた例です。'}</p>
+        </section>
+        {seen.length > 0 && (
+          <section className="panel">
+            <h3>これまでのクセ（通算）</h3>
+            <HabitList habits={habits} />
+            <button className="btn secondary small" onClick={() => setHabits(noHabits())}>クセの記録を消す</button>
+          </section>
+        )}
+      </div>
+    );
+  }
+
+  if (phase === 'result') {
+    const good = answered.filter((a) => a.grade.kind === 'good').length, missed = answered.length - good;
+    const loss = answered.reduce((s, a) => s + a.grade.loss, 0);
+    return (
+      <div className="stack">
+        <section className="panel">
+          <h2>{retry ? '解き直しの結果' : '結果'}: {answered.length} 問中 {good} 問正解</h2>
+          <Marks answered={answered} total={answered.length} />
+          <p className="sub" style={{ marginTop: 12 }}>GTO より損した量は、合わせて {loss.toFixed(2)}bb（1 問あたり {(loss / answered.length).toFixed(2)}bb）です。</p>
+          <div className="row">
+            {missed > 0 && <button className="btn" onClick={again}>間違えた {missed} 問を解き直す</button>}
+            <button className={`btn${missed ? ' secondary' : ''}`} onClick={start}>同じ条件でもう一度</button>
+            <button className="btn secondary" onClick={() => setPhase('setup')}>条件を変える</button>
+          </div>
+        </section>
+        {!retry && (
+          <section className="panel">
+            <h3>今回のクセ</h3>
+            <HabitList habits={answered.reduce((h, a) => addHabit(h, a.q, a.choice), noHabits())} />
+            <p className="hint">同じ手札で GTO が選ぶ平均の回数と比べています。問題が少ないうちは目安です。「条件を変える」の画面で、通算も見られます。</p>
+          </section>
+        )}
+        <section className="panel">
+          <h3>問題ごとの答え</h3>
+          <table className="data review">
+            <thead><tr><th>場面</th><th>あなた</th><th>一番いい手</th><th style={{ textAlign: 'right' }}>損失</th><th /></tr></thead>
+            <tbody>
+              {answered.map((a, i) => (
+                <tr key={i}>
+                  <td>{formatCards(COMBO_CARDS[a.q.combo])} ・ {a.q.pre ? `${a.q.place}・${a.q.story.filter((s) => !s.startsWith('あなた') && !s.endsWith('フォールド')).at(-1) ?? '自分から'}` : formatCards(a.q.view.board)}</td>
+                  <td data-label="あなた">{actionLabel(a.q.view.actions[a.choice])}</td>
+                  <td data-label="一番いい手">{actionLabel(a.q.view.actions[a.grade.bestId])}</td>
+                  <td className="n" data-label="損失">{a.grade.loss.toFixed(2)}bb</td>
+                  <td>{MARK[a.grade.kind]}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+      </div>
+    );
+  }
+
+  const no = answered.length + (answer ? 0 : 1);
+  const cells = answer ? classCells(answer.q.view) : [];
+  const cell = selected === undefined ? null : cells[selected];
+  return (
+    <div className="stack">
+      <section className="panel">
+        <div className="drill-head"><b>{no} / {total} 問目{retry && '（解き直し）'}</b><button className="btn secondary small" onClick={quit}>やめる</button></div>
+        <Marks answered={answered} total={total} now={no - 1} />
+        {!q && !error && <p className="hint" role="status">問題を作っています…{progress}</p>}
+        {error && <div className="row"><p className="error" role="alert">{error}</p><button className="btn secondary" onClick={() => setPhase('setup')}>条件の画面に戻る</button></div>}
+        {q && (
+          <>
+            <p className="sub" style={{ margin: '14px 0 10px' }}>{q.scene} ・ あなたは <b>{q.place}</b>{q.view.toCall > 0 && ` ・ コールに ${bb(q.view.toCall)}`}</p>
+            <DrillTable q={q} asking={!answer} />
+            <p className="pf-log">{[...q.story, 'あなたの番'].join(' → ')}</p>
+            <div className="row" style={{ gap: 8 }}>
+              {q.view.actions.map((a, i) => (
+                <button key={i} className={`btn pf-choice${!answer ? '' : i === answer.grade.bestId || (i === answer.choice && answer.grade.kind === 'good') ? ' good-btn' : i === answer.choice ? ' bad-btn' : ' secondary'}`} disabled={!!answer} onClick={() => choose(i)}>
+                  {actionLabel(a)}{answer && <span className="ev-chip">{Math.round(handOf(q).freq[i] * 100)}%・{handOf(q).ev[i].toFixed(2)}</span>}
+                </button>
+              ))}
+            </div>
+            {answer && (
+              <div className={`feedback ${answer.grade.kind}`} style={{ marginTop: 14 }} role="status">
+                <div className="title">{VERDICT[answer.grade.kind]}</div>
+                <div>{answer.choice === answer.grade.bestId ? '一番いい手です。' : answer.grade.loss < 0.005 ? '一番いい手と EV が同じです。' : `一番いい「${actionLabel(q.view.actions[answer.grade.bestId])}」より ${answer.grade.loss.toFixed(2)}bb${q.pre ? ' ' : `（ポットの ${(answer.grade.share * 100).toFixed(1)}%）`}少ない手です。${answer.grade.kind === 'good' ? 'この差は計算の誤差の範囲とみなします。' : ''}`}</div>
+                <ul className="drill-why" aria-label="理由">{explain(q).map((t) => <li key={t}>{t}</li>)}</ul>
+                <button className="btn" style={{ marginTop: 12 }} onClick={next}>{answered.length >= total ? '結果を見る' : '次の問題'}</button>
+                <div className="hint" style={{ marginTop: 8 }}>ボタンの数字は、GTO がその手を選ぶ割合と EV（bb）です。</div>
+              </div>
+            )}
+          </>
+        )}
+      </section>
+      {answer && (
+        <section className="panel">
+          <h3>この場面の、あなたのレンジ全体の GTO（白枠があなたの手札）</h3>
+          <div className="pf-result">
+            <div><StrategyGrid cells={cells} actions={answer.q.view.actions} selected={selected} highlight={COMBO_CLASS[answer.q.combo]} onSelect={setSelected} /></div>
+            {cell && <ComboTable cell={answer.q.pre ? { ...cell, hands: [cell.hands.find((h) => h.combo === answer.q.combo) ?? cell.hands[0]] } : cell} label={HAND_CLASSES[selected!].label} actions={answer.q.view.actions} mark={answer.q.combo} />}
+          </div>
+        </section>
+      )}
+    </div>
+  );
+}
+
+function Marks({ answered, total, now }: { answered: Answered[]; total: number; now?: number }) {
+  return (
+    <div className="drill-marks" aria-label="ここまでの答え">
+      {Array.from({ length: total }, (_, i) => <i key={i} className={`${answered[i]?.grade.kind ?? ''}${i === now ? ' now' : ''}`}>{answered[i] ? MARK[answered[i].grade.kind] : i + 1}</i>)}
+    </div>
+  );
+}
+
+/** 棒 = 自分が選んだ割合、縦線 = 同じ手札で GTO が選ぶ割合。 */
+function HabitList({ habits }: { habits: Habits }) {
+  return (
+    <>
+      {diagnose(habits).map((d) => (
+        <div key={d.id} className={`habit ${d.state}`}>
+          <div className="title"><b>{d.label}</b>: {d.n} 問中 {d.mine} 回（GTO なら平均 {d.gto.toFixed(1)} 回）</div>
+          <div className="habit-bar" aria-hidden="true"><i style={{ width: `${(d.mine / d.n) * 100}%` }} /><b style={{ left: `${(d.gto / d.n) * 100}%` }} /></div>
+          <div className="hint">{d.text}</div>
+        </div>
+      ))}
+    </>
+  );
+}

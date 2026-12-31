@@ -50,6 +50,11 @@ self.onmessage = (e: MessageEvent<WorkerRequest>) => {
         post({ id: req.id, type: 'postflop-view', result: postflop.view(req.path) });
         break;
       }
+      case 'postflop-facts': {
+        if (!postflop) throw new Error('先に計算してください');
+        post({ id: req.id, type: 'postflop-facts', result: postflop.facts(req.path, req.combo) });
+        break;
+      }
       case 'postflop-line': {
         if (!postflop) throw new Error('先に計算してください');
         post({ id: req.id, type: 'postflop-line', result: postflop.follow(req.line, req.hero, req.combo) });

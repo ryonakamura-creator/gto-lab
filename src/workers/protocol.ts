@@ -4,7 +4,7 @@ import type { CpuStyle } from '../game/cpu';
 import type { HandState } from '../game/holdem';
 import type { EquityResult } from '../engine/equity';
 import type { CfrVariant } from '../solver/cfr';
-import type { LineMove, LineView, Player, PostflopConfig, SpotView } from '../solver/postflop';
+import type { LineMove, LineView, Player, PostflopConfig, SpotFacts, SpotView } from '../solver/postflop';
 import type { PushFoldParams, PushFoldSolution } from '../solver/pushfold';
 
 export interface KuhnResult {
@@ -31,6 +31,7 @@ export type WorkerRequest =
   /** ターン・リバーを解く。答えは大きいのでワーカーの中に置き、見る場面だけを postflop-view で受け取る。 */
   | { id: number; type: 'postflop'; config: PostflopConfig; iterations: number; target: number }
   | { id: number; type: 'postflop-view'; path: number[] }
+  | { id: number; type: 'postflop-facts'; path: number[]; combo: number }
   | { id: number; type: 'postflop-line'; line: LineMove[]; hero: Player; combo: number }
   | { id: number; type: 'analyze'; state: HandState; hero: number; history: CpuDecision[]; rollouts: number; seed: number; style: CpuStyle };
 
@@ -41,6 +42,7 @@ export type WorkerResponse =
   | { id: number; type: 'kuhn'; result: KuhnResult }
   | { id: number; type: 'postflop'; result: PostflopResult }
   | { id: number; type: 'postflop-view'; result: SpotView }
+  | { id: number; type: 'postflop-facts'; result: SpotFacts }
   | { id: number; type: 'postflop-line'; result: LineView }
   | { id: number; type: 'analyze'; result: Analysis }
   | { id: number; type: 'error'; message: string };
