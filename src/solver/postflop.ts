@@ -24,8 +24,12 @@ export interface PostflopConfig {
   stack: number;
   /** ベットの大きさ（ポットに対する割合）。 */
   betSizes: number[];
+  /** 解き始めより後のストリートでの、ベットの大きさ。なければ betSizes と同じ。 */
+  laterBetSizes?: number[];
   /** レイズの大きさ（コールした後のポットに対する割合）。 */
   raiseSize: number;
+  /** 残りのチップのこの割合以上を賭けるなら、オールインにまとめる（なければ 2/3）。 */
+  allInShare?: number;
   /** 1 つのストリートでのレイズの上限（ベットは数えない）。 */
   maxRaises: number;
 }
@@ -37,6 +41,9 @@ export interface PostflopAction {
   to: number;
   allIn: boolean;
 }
+
+/** 実際に打たれた手。kind の raise はベットも含み、to はこのストリートで出している合計（bb）。 */
+export interface LineMove { player: Player; kind: 'fold' | 'check' | 'call' | 'raise'; to: number }
 
 interface ActionNode {
   type: 'action'; player: Player; actions: PostflopAction[]; children: Node[];
@@ -52,7 +59,7 @@ type Node = ActionNode | ChanceNode | FoldNode | ShowdownNode;
 /** 1 通りのリバーの、手札の強さの順番。 */
 interface River { order: [Int32Array, Int32Array]; strength: [Int32Array, Int32Array] }
 
-/** 残りの 2/3 以上を賭けるなら、オールインにまとめる。 */
+/** allInShare を決めないときの値。 */
 const ALL_IN_SHARE = 2 / 3;
 /** 後悔と戦略の配列の合計（個）。1 個 4 バイトなので、約 200MB まで。 */
 const MAX_CELLS = 50_000_000;
@@ -106,7 +113,8 @@ export class PostflopSolver {
 
   /** start はこのストリートの前までに出した額、raises はレイズの回数、acted は相手がもうチェックしたか。 */
   private decide(board: Card[], spent: [number, number], start: number, player: Player, raises: number, acted: boolean): Node {
-    const { pot, stack, betSizes, raiseSize, maxRaises } = this.config;
+    const { pot, stack, raiseSize, maxRaises, allInShare = ALL_IN_SHARE } = this.config;
+    const betSizes = board.length > this.config.board.length ? this.config.laterBetSizes ?? this.config.betSizes : this.config.betSizes;
     const opp = (1 - player) as Player;
     const mine = spent[player], theirs = spent[opp], toCall = theirs - mine;
     const total = pot + spent[0] + spent[1];
@@ -117,7 +125,7 @@ export class PostflopSolver {
     };
     const put = (to: number): [number, number] => (player === 0 ? [to, theirs] : [theirs, to]);
     /** 賭ける額の候補を、オールインにまとめてから重複を除く */
-    const sizes = (list: number[]) => [...new Set(list.map((to) => (to - mine >= (stack - mine) * ALL_IN_SHARE ? stack : to)))].sort((a, b) => a - b);
+    const sizes = (list: number[]) => [...new Set(list.map((to) => (to - mine >= (stack - mine) * allInShare - 1e-9 ? stack : to)))].sort((a, b) => a - b);
 
     if (toCall > 1e-9) {
       add('fold', mine, { type: 'fold', winner: opp, spent });
@@ -328,6 +336,28 @@ export class PostflopSolver {
 
   // ---- 画面に見せる ----
 
+  /** 実際に打たれた手を順にたどる。同じ大きさのベットが木になければ、一番近いものとみなす。 */
+  follow(line: LineMove[], hero: Player, combo: number): LineView {
+    const path: number[] = [];
+    let rare = false, approx = false;
+    for (let i = 0; ; i++) {
+      const view = this.view(path), move = line[i];
+      if (view.type !== 'action' || view.player !== move.player) throw new Error('この場面は、2 人のソルバーではたどれませんでした');
+      let choice = -1, gap = Infinity;
+      view.actions.forEach((a, k) => {
+        const kind = a.kind === 'bet' ? 'raise' : a.kind;
+        const d = move.kind === 'raise' ? Math.abs(a.to - move.to) : 0;
+        if (kind === move.kind && d < gap) { choice = k; gap = d; }
+      });
+      if (choice < 0) throw new Error('この場面は、2 人のソルバーではたどれませんでした');
+      if (gap > move.to * 0.1) approx = true;
+      if (i === line.length - 1) return { path, choice, view, rare, approx };
+      const share = view.player === hero ? view.hands.find((h) => h.combo === combo)?.freq[choice] ?? 0 : view.share[choice];
+      if (share < 0.02) rare = true;
+      path.push(choice);
+    }
+  }
+
   /** path は、たどった選択肢の番号（配られたカードの所は、カードの番号）。 */
   view(path: number[]): SpotView {
     let node = this.root;
@@ -380,6 +410,15 @@ export class PostflopSolver {
   }
 }
 
+/** 実際の手を木の上でたどった結果。最後の手を選ぶ場面（view）と、その手の番号（choice）。 */
+export interface LineView {
+  path: number[]; choice: number;
+  view: SpotView & { type: 'action' };
+  /** GTO ではほとんど起きない流れを通った。その先は計算で詰められていないので、答えは目安。 */
+  rare: boolean;
+  /** 同じ大きさのベットが木になく、離れた大きさで代わりに計算した。 */
+  approx: boolean;
+}
 export interface HandView {
   /** コンボ番号（COMBO_CARDS） */
   combo: number;

@@ -1,5 +1,6 @@
 import { formatCards } from '../../engine/cards';
 import { STREET_NAMES } from '../../game/holdem';
+import { canSolve } from '../postflop/handSpot';
 import { grade, sign, type Decision } from './model';
 
 /** 1 回の判断の答え合わせ（最善手との差）。 */
@@ -18,8 +19,8 @@ export function Feedback({ d }: { d: Decision }) {
   );
 }
 
-/** ハンド終了後の振り返り（そのハンドの全判断）。 */
-export function Review({ decisions }: { decisions: Decision[] }) {
+/** ハンド終了後の振り返り（そのハンドの全判断）。2 人のターンとリバーは、GTO の答えも見られる。 */
+export function Review({ decisions, onGto }: { decisions: Decision[]; onGto: (d: Decision) => void }) {
   if (!decisions.length) return <p className="sub">このハンドではあなたの判断はありませんでした。</p>;
   return (
     <table className="data review">
@@ -29,7 +30,7 @@ export function Review({ decisions }: { decisions: Decision[] }) {
           const g = grade(d);
           return (
             <tr key={i}>
-              <td>{STREET_NAMES[d.street]} {d.board.length ? formatCards(d.board) : ''}</td>
+              <td>{STREET_NAMES[d.street]} {d.board.length ? formatCards(d.board) : ''}{canSolve(d.state) && <button className="btn secondary gto-link" onClick={() => onGto(d)}>GTO で見る</button>}</td>
               <td data-label="あなた">{d.chosenLabel} <span className="muted">({sign(g.chosen.ev)})</span></td>
               <td data-label="最善">{g.best.label} <span className="muted">({sign(g.best.ev)})</span></td>
               <td className="n" data-label="損失">{g.loss.toFixed(2)}bb</td>

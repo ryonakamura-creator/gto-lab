@@ -276,6 +276,9 @@ input[type='text']:focus, input[type='number']:focus, select:focus { outline: 2p
 .pf-cards { display: flex; flex-wrap: wrap; gap: 12px 24px; margin-bottom: 10px; }
 .pf-cards .row { gap: 6px; flex-wrap: nowrap; margin-top: 4px; }
 .pf-log { margin: 10px 0 14px; padding: 8px 12px; background: var(--surface-2); border-radius: 8px; font-size: 13px; }
+.gto-link { margin-left: 10px; padding: 4px 10px; font-size: 12px; }
+.gto-choices tr.mine { background: var(--surface-3); }
+a.btn { text-decoration: none; }
 .combo-table { overflow-x: auto; }
 .combo-table table { border-collapse: collapse; width: 100%; font-size: 13px; font-variant-numeric: tabular-nums; }
 .combo-table th, .combo-table td { text-align: left; padding: 6px 10px 6px 0; border-bottom: 1px solid var(--border); white-space: nowrap; }

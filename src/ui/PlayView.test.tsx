@@ -3,9 +3,11 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../App';
 import { setToken } from '../api/client';
+import { formatCards } from '../engine/cards';
 import { analyze } from '../game/ev';
 import { solver } from '../workers/client';
 import { PlayView } from './PlayView';
+import { openedSpot } from './postflop/handSpot';
 import { USER, fakeServer, noServer, reset, show } from './testing';
 
 // 配られるカードを毎回同じにする
@@ -54,6 +56,19 @@ describe('CPU 対戦', () => {
     await press(finished()!);
     expect(finished()).toBeNull();
     expect(handsPlayed()).toBe('1');
+  });
+
+  it('2 人で進んだターンとリバーの判断に「GTO で見る」が出て、押すとその場面を開く', async () => {
+    noServer();
+    show(<PlayView />);
+    const link = () => screen.queryAllByRole('button', { name: 'GTO で見る' }).at(-1);
+    for (let i = 0; i < 12 && !link(); i++) { if (finished()) await press(finished()!); await playHand(); }
+    const cell = link()!.closest('td')!.textContent;
+    await press(link()!);
+    expect(location.hash).toBe('#solver/hand');
+    const { config, line, hero } = openedSpot()!;
+    expect(cell).toContain(formatCards(config.board));
+    expect(line.at(-1)!.player).toBe(hero);
   });
 
   it('「答え合わせ」では、行動するまで EV を見せない', async () => {

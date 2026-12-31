@@ -30,6 +30,9 @@ export interface Decision {
   /** このストリートで、判断の前にあったレイズ（ベット）の回数。 */
   raisesBefore: number;
   analysis: Analysis;
+  /** 行動する直前の状態と、選んだ選択肢の番号（GTO のソルバーに渡すために残す）。 */
+  state: HandState;
+  choice: number;
 }
 export interface Stats { hands: number; netBb: number; decisions: number; evLoss: number; best: number }
 

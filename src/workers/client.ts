@@ -4,7 +4,7 @@ import type { CpuStyle } from '../game/cpu';
 import type { Analysis, CpuDecision } from '../game/ev';
 import type { HandState } from '../game/holdem';
 import type { CfrVariant } from '../solver/cfr';
-import type { PostflopConfig, SpotView } from '../solver/postflop';
+import type { LineMove, LineView, Player, PostflopConfig, SpotView } from '../solver/postflop';
 import type { PushFoldParams, PushFoldSolution } from '../solver/pushfold';
 import type { KuhnResult, PostflopResult, SerializablePlayer, WorkerRequest, WorkerResponse } from './protocol';
 
@@ -81,6 +81,11 @@ class SolverClient {
   /** 最後に解いた答えの、1 つの場面を見る。 */
   postflopView(path: number[]): Promise<SpotView> {
     return this.call({ type: 'postflop-view', path });
+  }
+
+  /** 最後に解いた答えの上で、実際に打たれた手をたどる。 */
+  postflopLine(line: LineMove[], hero: Player, combo: number): Promise<LineView> {
+    return this.call({ type: 'postflop-line', line, hero, combo });
   }
 
   kuhn(iterations: number, variant: CfrVariant): Promise<KuhnResult> {

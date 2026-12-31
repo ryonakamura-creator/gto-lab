@@ -15,6 +15,7 @@ import { AnalysisPanel } from './play/AnalysisPanel';
 import { Feedback, Review } from './play/HandReview';
 import { HAND_NAMES_JA, HERO, STATS_KEY, grade, loadStats, newHandKey, rolloutsFor, seatName, sign, toHandDto, type Decision, type Stats } from './play/model';
 import { Seat } from './play/Seat';
+import { handSpot, openSpot } from './postflop/handSpot';
 
 interface Game { state: HandState; history: CpuDecision[]; decisions: Decision[]; handNo: number }
 
@@ -102,10 +103,11 @@ export function PlayView() {
 
   const act = useCallback((id: string) => {
     if (!heroTurn || !analysis) return;
-    const opt = options(s).find((o) => o.id === id);
+    const choice = options(s).findIndex((o) => o.id === id);
+    const opt = options(s)[choice];
     if (!opt) return;
     const decision: Decision = { street: s.street, board: [...s.board], chosenId: id, chosenLabel: opt.label, potBb: pot(s) / BB, toCallBb: toCall(s, HERO) / BB,
-      playersInHand: live(s).length, position: positionName(s, HERO), raisesBefore: raisesThisStreet(s), analysis };
+      playersInHand: live(s).length, position: positionName(s, HERO), raisesBefore: raisesThisStreet(s), analysis, state: s, choice };
     setGame((g) => ({ ...g, state: applyAction(s, opt.action, rng.current), decisions: [...g.decisions, decision] }));
   }, [heroTurn, analysis, s]);
 
@@ -240,7 +242,7 @@ export function PlayView() {
                   : <>ほかの全員がフォールドしました。</>}
                 {s.winners && <> ポットを取ったのは {s.winners.map((i) => (i === HERO ? 'あなた' : `CPU${i}`)).join('・')}。</>}
               </p>
-              <Review decisions={game.decisions} />
+              <Review decisions={game.decisions} onGto={(d) => openSpot(handSpot(d.state, d.choice, [...game.history, ...game.decisions]))} />
               <div className="row" style={{ marginTop: 12 }}>
                 <button className="btn" onClick={() => { setPanel(''); nextHand(); }}>次のハンド</button>
                 <button className="btn secondary" onClick={() => setStats({ hands: 0, netBb: 0, decisions: 0, evLoss: 0, best: 0 })}>成績をリセット</button>
