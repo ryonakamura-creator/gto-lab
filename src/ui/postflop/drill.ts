@@ -18,11 +18,16 @@ export interface Conditions {
   position: 'any' | 'oop' | 'ip';
   kind: 'any' | Kind;
   count: number;
+  /** ほかの人の行動を、1 人ずつ順番に見せるか、すぐに全部見せるか */
+  flow: 'step' | 'now';
 }
-export const DEFAULTS: Conditions = { street: 0, stack: 0, seat: -1, preset: 'any', position: 'any', kind: 'any', count: 10 };
+export const DEFAULTS: Conditions = { street: 0, stack: 0, seat: -1, preset: 'any', position: 'any', kind: 'any', count: 10, flow: 'step' };
 
 /** テーブルに並べる 1 人分（UTG から BB の順）。 */
 export interface SeatInfo { name: string; hero: boolean; folded: boolean; /** 最後の行動 */ act: string; /** このストリートで出している額 */ bet: number; left: number; button: boolean }
+
+/** あなたの番が来るまでの、1 人 1 回の行動。bet は、その行動の後に出している額。 */
+export interface Step { seat: number; act: string; bet: number }
 
 export interface Question {
   pre: boolean;
@@ -30,6 +35,9 @@ export interface Question {
   scene: string;
   place: string;
   seats: SeatInfo[];
+  /** 番が来るまでの行動と、それより前から出ている額（席の順） */
+  steps: Step[];
+  start: number[];
   /** 損の大きさを測るときのポット */
   gradePot: number;
   /** 自分の後に行動する人数（プリフロップだけで使う） */
@@ -71,6 +79,19 @@ function seatsOf(names: string[], hero: Player, v: SpotView & { type: 'action' }
   });
 }
 
+/** steps のうち、最初の n 回まで進んだときのテーブルとポット。 */
+export function tableAt(q: Question, n: number): { seats: SeatInfo[]; pot: number } {
+  let pot = q.view.pot;
+  const seats = q.seats.map((s, i) => {
+    const own = q.steps.filter((x) => x.seat === i), done = q.steps.slice(0, n).filter((x) => x.seat === i).at(-1);
+    if (!own.length || done === own.at(-1)) return s;
+    const bet = done?.bet ?? q.start[i];
+    pot -= s.bet - bet;
+    return { ...s, folded: false, act: done?.act ?? '', bet, left: s.left + s.bet - bet };
+  });
+  return { seats, pot };
+}
+
 /** 条件に合う問題を、次々に作る。 */
 export async function* questions(solver: DrillSolver, cond: Conditions, random: () => number, onProgress?: (it: number, share: number) => void): AsyncGenerator<Question, never> {
   const pick = <T,>(xs: readonly T[]): T => xs[Math.floor(random() * xs.length)];
@@ -91,11 +112,13 @@ export async function* questions(solver: DrillSolver, cond: Conditions, random: 
       const kind = cond.kind === 'any' ? (random() < 0.5 ? 'open' : 'facing') : cond.kind;
       const names = [preset.oopName, preset.ipName];
       // 先に行動する人への問題: 最初の行動か、チェックしてベットされた場面。後の人: チェックされたか、ベットされた場面
-      const path: number[] = [], story: string[] = [];
+      const path: number[] = [], story: string[] = [], steps: Step[] = [];
       let v = await solver.postflopView(path);
       const go = async (a: number) => {
         if (v.type !== 'action') return;
         story.push(`${v.player === hero ? 'あなた' : names[v.player]}が${actionLabel(v.actions[a])}`);
+        const who = v.player, act = actionLabel(v.actions[a]), bet = v.actions[a].to;
+        steps.push({ seat: SEAT_NAMES.findIndex((n) => n === names[who]), act, bet });
         path.push(a);
         v = await solver.postflopView(path);
       };
@@ -114,7 +137,7 @@ export async function* questions(solver: DrillSolver, cond: Conditions, random: 
         used.add(hand.combo);
         made++;
         yield {
-          pre: false, scene: preset.label, place: `${names[hero]}（${hero === 0 ? '先に行動' : '後で行動'}）`, seats: seatsOf(names, hero, spot, preset.stack, story), gradePot: spot.pot, behind: 0,
+          pre: false, scene: preset.label, place: `${names[hero]}（${hero === 0 ? '先に行動' : '後で行動'}）`, seats: seatsOf(names, hero, spot, preset.stack, story), steps, start: SEAT_NAMES.map(() => 0), gradePot: spot.pot, behind: 0,
           kind, combo: hand.combo, story, view: spot, facts: await solver.postflopFacts(path, hand.combo),
         };
         break;
