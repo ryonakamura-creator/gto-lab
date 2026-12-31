@@ -11,7 +11,7 @@ const analysis = (evs: Record<string, [number, number]>, bestId: string): Analys
   insight: { street: 1, opponents: 1, outs: 0, draws: { straightRanks: [], flush: 0, full: 0 }, inPosition: true, hasInitiative: true, aggressorBehind: false, spr: 10, potBb: 10, preflopTop: 0.2, unopened: false, behind: 0 },
 });
 const decision = (chosenId: string, a: Analysis): Decision => ({
-  street: 1, board: [], chosenId, chosenLabel: chosenId, potBb: 6, toCallBb: 2, playersInHand: 3, position: 'CO', raisesBefore: 1, analysis: a,
+  street: 1, board: [], chosenId, chosenLabel: chosenId, potBb: 6, toCallBb: 2, playersInHand: 3, position: 'CO', raisesBefore: 1, analysis: a, state: newHand(3, 100, 0, mulberry32(1)), choice: 0,
 });
 
 describe('grade', () => {

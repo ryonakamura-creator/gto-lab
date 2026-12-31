@@ -3,6 +3,8 @@ import { HAND_CLASSES, formatClassRange } from '../engine/range';
 import type { PushFoldSolution } from '../solver/pushfold';
 import { solver } from '../workers/client';
 import { ConvergenceChart } from './ConvergenceChart';
+import { HandGtoView } from './postflop/HandGtoView';
+import { HAND_HASH, openedSpot } from './postflop/handSpot';
 import { PostflopView } from './postflop/PostflopView';
 import { RangeGrid } from './RangeGrid';
 import { Switcher } from './Switcher';
@@ -13,6 +15,15 @@ const bb = (v: number) => `${v >= 0 ? '+' : ''}${v.toFixed(3)} bb`;
 const fmtMbb = (v: number) => (v >= 1 ? v.toFixed(v >= 10 ? 0 : 1) : v.toExponential(0));
 
 export function SolverView() {
+  // 対戦の振り返りから開いたときは、その場面を見せる（読み込み直すと場面は消えるので、いつもの画面になる）
+  const read = () => (location.hash === HAND_HASH ? openedSpot() : null);
+  const [spot, setSpot] = useState(read);
+  useEffect(() => {
+    const onHash = () => setSpot(read());
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  }, []);
+  if (spot) return <HandGtoView spot={spot} />;
   return <Switcher label="ソルバーの種類" items={[{ label: 'プリフロップ（オールイン）', view: () => <PushFoldView /> }, { label: 'ターン・リバー', view: () => <PostflopView /> }]} />;
 }
 

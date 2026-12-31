@@ -51,7 +51,7 @@ for (let h = 0; h < HANDS; h++) {
     const opt = opts.find((o) => o.id === chosenId)!;
     decisions.push({
       street: s.street, board: [...s.board], chosenId: opt.id, chosenLabel: opt.label, potBb: pot(s) / BB, toCallBb: toCall(s, HERO) / BB,
-      playersInHand: live(s).length, position: positionName(s, HERO), raisesBefore: raisesThisStreet(s), analysis,
+      playersInHand: live(s).length, position: positionName(s, HERO), raisesBefore: raisesThisStreet(s), analysis, state: s, choice: opts.indexOf(opt),
     });
     s = applyAction(s, opt.action, rng);
   }
