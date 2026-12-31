@@ -29,6 +29,9 @@ export interface SeatInfo { name: string; hero: boolean; folded: boolean; /** �
 /** あなたの番が来るまでの行動（順番どおり）。bet は、その行動の後に出している額。 */
 export interface Step { seat: number; act: string; bet: number }
 
+/** 答えた後の、ハンドの続き。steps の最初は、あなたが選んだ行動。 */
+export interface After { steps: Step[]; text: string; /** もう一度あなたの番が来たときの、次の問題 */ follow: Question | null }
+
 export interface Question {
   pre: boolean;
   /** 場面の説明と、自分の位置 */
@@ -48,6 +51,12 @@ export interface Question {
   story: string[];
   view: SpotView & { type: 'action' };
   facts: SpotFacts;
+  /** 混ぜて打つ手札で、どれを選ぶかを決める乱数（1〜100。大きいほど攻める手） */
+  dice: number;
+  /** ほかの席の手札（プリフロップだけ。もう降りた席は null） */
+  others: (number | null)[];
+  /** 選んだ手の後、残りの人が GTO の割合で動いた結果 */
+  playOn?: (choice: number, random: () => number) => After;
 }
 
 /** 出題に使うソルバー（画面ではワーカー、テストでは同じ計算をその場で行う）。 */
@@ -79,8 +88,8 @@ function seatsOf(names: string[], hero: Player, v: SpotView & { type: 'action' }
   });
 }
 
-/** steps のうち、最初の n 回まで進んだときのテーブルとポット。 */
-export function tableAt(q: Question, n: number): { seats: SeatInfo[]; pot: number } {
+/** steps のうち、最初の n 回まで進んだときのテーブルとポット。after = 答えた後の行動 */
+export function tableAt(q: Question, n: number, after: readonly Step[] = []): { seats: SeatInfo[]; pot: number } {
   let pot = q.view.pot;
   const seats = q.seats.map((s, i) => {
     const own = q.steps.filter((x) => x.seat === i), done = q.steps.slice(0, n).filter((x) => x.seat === i).at(-1);
@@ -89,6 +98,11 @@ export function tableAt(q: Question, n: number): { seats: SeatInfo[]; pot: numbe
     pot -= s.bet - bet;
     return { ...s, folded: false, act: done?.act ?? '', bet, left: s.left + s.bet - bet };
   });
+  for (const { seat, act, bet } of after) {
+    const s = seats[seat];
+    pot += bet - s.bet;
+    seats[seat] = { ...s, act, bet, left: Math.round((s.left - bet + s.bet) * 100) / 100, folded: act === 'フォールド' };
+  }
   return { seats, pot };
 }
 
@@ -135,7 +149,7 @@ export async function* questions(solver: DrillSolver, cond: Conditions, random: 
         made++;
         yield {
           pre: false, scene: preset.label, place: `${names[hero]}（${hero === 0 ? '先に行動' : '後で行動'}）`, seats: seatsOf(names, hero, spot, preset.stack, story), steps, start: SEAT_NAMES.map(() => 0), gradePot: spot.pot, behind: 0,
-          kind, combo: hand.combo, story, view: spot, facts: await solver.postflopFacts(path, hand.combo),
+          kind, combo: hand.combo, story, view: spot, facts: await solver.postflopFacts(path, hand.combo), dice: diceOf(random), others: [],
         };
         break;
       }
@@ -143,6 +157,18 @@ export async function* questions(solver: DrillSolver, cond: Conditions, random: 
   }
 }
 
+export const diceOf = (random: () => number) => 1 + Math.floor(random() * 100);
+/** 乱数のとおりに選ぶなら、どの手か。弱い手（フォールド）から順に割り当てる。 */
+export function diceChoice(freq: number[], dice: number): number {
+  let sum = 0;
+  const i = freq.findIndex((f) => { sum += f * 100; return dice <= Math.round(sum); });
+  return i < 0 ? freq.length - 1 : i;
+}
+/** 答えた後の続き。ターンとリバーは、あなたの行動だけを見せる。 */
+export function playOn(q: Question, choice: number, random: () => number): After {
+  const a = q.view.actions[choice];
+  return q.playOn?.(choice, random) ?? { steps: [{ seat: q.seats.findIndex((s) => s.hero), act: actionLabel(a), bet: a.to }], text: '', follow: null };
+}
 export const handOf = (q: Question) => q.view.hands.find((h) => h.combo === q.combo)!;
 export const gradeOf = (q: Question, choice: number) => gradeChoice(handOf(q), choice, q.gradePot);
 

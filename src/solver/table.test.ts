@@ -47,6 +47,20 @@ describe('8 人テーブルのプリフロップ', { timeout: 60_000 }, () => {
     expect(tripleShare(cls('AA'), cls('AA'), cls('AA'), 1, mulberry32(3))).toBeNull();
   });
 
+  it('使わないオールインは割合が 0% で、EV だけが出る。めったにしないコールの先でも、後ろの人は雑に動かない', () => {
+    const s = new TableSolver({ stack: 60, ante: 1, small: true, first: 5, triple: tripleTable(1) });
+    s.iterate(30);
+    const nodes = new Map(s.answers().map((a) => [a.id, a])), open = nodes.get('open:5')!;
+    expect(open.moves).toEqual(['fold', 'raise', 'allin']);
+    expect(open.freq.every((f) => f[2] === 0)).toBe(true);
+    expect(open.ev[cls('72o')][2]).toBeLessThan(-1);
+    expect(open.ev[cls('AA')][1]).toBeGreaterThan(open.ev[cls('AA')][2]);
+    // SB がコールした後の BB: 弱い手札でレイズし続けない
+    const bb = nodes.get('raise:5:6:7')!;
+    expect(bb.freq[cls('72o')][2]).toBeLessThan(0.05);
+    expect(share(bb, 'raise')).toBeLessThan(0.3);
+  });
+
   it('3 人目のコールを入れても均衡になり、相手が 2 人だと勝率が下がって、受ける手札が狭くなる', () => {
     const s = new TableSolver({ stack: 10, ante: 1, small: false, first: 5, triple: tripleTable(1) });
     s.iterate(40);

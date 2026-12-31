@@ -288,7 +288,7 @@ a.btn { text-decoration: none; }
 .drill-marks .ok { background: var(--warning); color: #1a1a19; }
 .drill-marks .bad { background: var(--critical); color: #fff; }
 .drill-marks .now { outline: 2px solid var(--series-1); }
-.poker-table.drill-table { width: 100%; max-width: 920px; height: clamp(340px, calc(100vh - 270px), 440px); margin: 0 auto; }
+.poker-table.drill-table { width: 100%; max-width: 920px; height: clamp(330px, calc(100vh - 285px), 440px); margin: 0 auto; }
 .drill-table .seat { left: var(--x); top: var(--y); }
 @media (min-width: 721px) {
   .drill-table .seat:not(.hero) .pcard { width: 26px; height: 36px; border-width: 2px; }
@@ -302,13 +302,20 @@ a.btn { text-decoration: none; }
 .drill-flow li { padding: 4px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-2); }
 .drill-flow .fold { color: var(--text-muted); }
 .drill-flow .now { border-color: var(--warning); color: var(--text-primary); }
-.drill-choices { gap: 8px; min-height: 48px; margin: 14px auto 0; max-width: 820px; justify-content: center; }
-.drill-choices .btn { flex: 1 1 130px; max-width: 270px; min-height: 48px; }
+.drill-choices { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; min-height: 48px; margin: 14px auto 0; max-width: 820px; }
+.drill-choices.n1 { grid-template-columns: minmax(0, 270px); justify-content: center; }
+.drill-choices.n2 { grid-template-columns: repeat(2, minmax(0, 270px)); justify-content: center; }
+/* 4 つあるときは、オールインをコールの下に置く */
+.drill-choices.n4 .btn:nth-child(4) { grid-column: 2; }
+.drill-choices .btn { min-height: 46px; padding: 6px 8px; }
+.drill-mix { display: flex; height: 8px; max-width: 820px; margin: 8px auto 0; border-radius: 4px; overflow: hidden; }
+.drill-after { margin: 10px 0 0; font-weight: 600; }
+.dice { white-space: nowrap; }
 /* 答える前は、手の種類で色を分ける */
 .btn.act-fold { background: #3f6fb5; color: #fff; }
 .btn.act-check, .btn.act-call { background: #23804a; color: #fff; }
 .btn.act-bet, .btn.act-raise { background: #c93a3a; color: #fff; }
-.btn.act-allin { background: #7a2f8f; color: #fff; }
+.btn.act-allin { background: #1d3a7a; color: #fff; }
 @media (prefers-reduced-motion: no-preference) { .drill-table .pop { animation: drill-pop 0.25s ease-out; } }
 @keyframes drill-pop { from { opacity: 0; transform: translateY(6px) scale(1.25); } }
 .drill-why { margin: 10px 0 0; padding-left: 20px; line-height: 1.7; }
@@ -385,10 +392,13 @@ a.btn { text-decoration: none; }
   .poker-table.n3 .center { top: 57%; }
   .poker-table.n5 .center { top: 61%; }
   .poker-table.n6 { height: 570px; }
-  .poker-table.drill-table { height: clamp(430px, calc(100svh - 312px), 500px); }
+  .poker-table.drill-table { height: clamp(430px, calc(100svh - 372px), 500px); }
   .drill-table .seat { left: var(--phone-x); top: var(--phone-y); }
   /* 降りた人はテーブルで分かるので、流れの欄では省く */
   .drill-flow .fold:not(.now) { display: none; }
+  .drill-choices .btn { font-size: 14px; white-space: nowrap; padding: 6px 2px; }
+  .drill-choices .act-allin, .drill-choices .btn:last-child:not(.act-call):not(:only-child) { font-size: 12.5px; letter-spacing: -0.02em; }
+  .drill-choices .ev-chip { display: block; margin: 0; font-size: 12px; }
   .poker-table .center .pcard.sm { width: 32px; height: 45px; }
   .poker-table .center .pcard.sm .r { font-size: 14px; }
   .poker-table .center .pcard.sm .s { font-size: 12px; }
