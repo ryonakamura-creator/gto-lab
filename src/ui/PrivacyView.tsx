@@ -5,10 +5,10 @@ export function PrivacyView() {
   return (
     <section className="panel prose">
       <h2>個人情報の扱い</h2>
-      <p className="sub">最終更新: 2026 年 12 月 31 日 ・ 運営: ryonakamura-creator（個人）</p>
+      <p className="sub">最終更新: 2026 年 12 月 28 日 ・ 運営: ryonakamura-creator（個人）</p>
 
       <h3>登録しないで使う場合</h3>
-      <p>名前やメールアドレスは集めません。対戦、今日の 1 問、トレーナーの成績は、お使いのブラウザの中だけに保存します。</p>
+      <p>名前やメールアドレスは集めません。対戦とトレーナーの成績は、お使いのブラウザの中だけに保存します。</p>
 
       <h3>登録すると保存するもの</h3>
       <ul>
