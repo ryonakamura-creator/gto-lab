@@ -1,7 +1,7 @@
 import { parseRange } from '../../engine/range';
-import type { Player, PostflopConfig, SpotFacts, SpotView } from '../../solver/postflop';
-import { explainPreflop, SEAT_NAMES, preflopQuestion } from './preflopDrill';
-import { PRESETS, actionLabel, bb, configFor, deal, gradeChoice, pickWeighted, targetFor } from './model';
+import type { Player, PostflopAction, PostflopConfig, SpotFacts, SpotView } from '../../solver/postflop';
+import { betName, explainPreflop, SEAT_NAMES, preflopQuestion } from './preflopDrill';
+import { PRESETS, actionLabel, bb, configFor, deal, gradeChoice, pickWeighted, targetFor, type Grade } from './model';
 
 /** 条件を選んで連続で解く「問題ドリル」の、画面に依存しない部分（出題、理由の説明、クセの診断）。 */
 
@@ -170,7 +170,28 @@ export function playOn(q: Question, choice: number, random: () => number): After
   return q.playOn?.(choice, random) ?? { steps: [{ seat: q.seats.findIndex((s) => s.hero), act: actionLabel(a), bet: a.to }], text: '', follow: null };
 }
 export const handOf = (q: Question) => q.view.hands.find((h) => h.combo === q.combo)!;
-export const gradeOf = (q: Question, choice: number) => gradeChoice(handOf(q), choice, q.gradePot);
+export const gradeOf = (q: Question, choice: number): Grade => {
+  const grade = gradeChoice(handOf(q), choice, q.gradePot);
+  // 計算に入っていない手は、損の大きさを出せないので、不正解とだけする
+  return q.view.actions[choice].off ? { ...grade, loss: 0, share: 0, kind: 'bad' } : grade;
+};
+
+/** 画面に並べるボタン。at = 選択肢の番号（その場面で選べない手なら null） */
+export interface Slot { kind: 'fold' | 'check' | 'call' | 'raise' | 'allin'; label: string; at: number | null }
+/** フォールド、コール（チェック）、レイズ（ベット）、オールインを、選べない場面でもいつも同じ順に並べる。 */
+export function slots(q: Question): Slot[] {
+  const list = q.view.actions.map((a, at) => ({ a, at })), free = list.some(({ a }) => a.kind === 'check');
+  const find = (is: (a: PostflopAction) => boolean, kind: Slot['kind'], label: string): Slot[] => {
+    const some = list.filter(({ a }) => is(a)).map(({ a, at }): Slot => ({ kind, label: a.kind === 'call' ? 'コール' : actionLabel(a), at }));
+    return some.length ? some : [{ kind, label, at: null }];
+  };
+  const bet = (a: PostflopAction) => a.kind === 'bet' || a.kind === 'raise';
+  const raises = q.steps.filter((s) => /レイズ|ベット|オールイン/.test(s.act)).length;
+  return [
+    ...find((a) => a.kind === 'fold', 'fold', 'フォールド'), ...find((a) => a.kind === 'check' || a.kind === 'call', free ? 'check' : 'call', 'コール'),
+    ...find((a) => bet(a) && !a.allIn, 'raise', q.pre ? betName(raises) : free ? 'ベット' : 'レイズ'), ...find((a) => bet(a) && a.allIn, 'allin', 'オールイン'),
+  ];
+}
 
 const pct = (x: number) => `${Math.round(x * 100)}%`;
 
@@ -224,7 +245,7 @@ export function addHabit(h: Habits, q: Question, choice: number): Habits {
     gto: t.gto + q.view.actions.reduce((s, a, i) => s + (is(a.kind) ? freq[i] : 0), 0),
   });
   // ただでチェックできる場面は、降りる回数に数えない
-  if (q.pre && q.view.actions[0].kind !== 'fold') return h;
+  if (q.pre && q.view.actions.some((a) => a.kind === 'check')) return h;
   if (q.pre) return q.kind === 'open' ? { ...h, preOpen: count(h.preOpen, (k) => k !== 'fold') } : { ...h, preFold: count(h.preFold, (k) => k === 'fold') };
   return q.kind === 'open' ? { ...h, bet: count(h.bet, (k) => k === 'bet') }
     : { ...h, fold: count(h.fold, (k) => k === 'fold'), raise: count(h.raise, (k) => k === 'raise') };

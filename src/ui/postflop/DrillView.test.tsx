@@ -56,7 +56,7 @@ describe('問題ドリルの画面', () => {
     await screen.findByText('の番', { exact: false });
     const faces = () => document.querySelectorAll('.pcard:not(.back)').length;
     expect(faces()).toBe(2);
-    fireEvent.click(document.querySelectorAll('.pf-choice')[1]);
+    fireEvent.click(document.querySelector('.pf-choice.act-raise')!);
     expect(faces()).toBe(2);
     await waitFor(() => expect(document.querySelector('.drill-after')!.textContent).not.toContain('動いています'), { timeout: 6000 });
     expect(screen.getByRole('list', { name: 'ここまでの流れ' }).children.length).toBeGreaterThan(1);

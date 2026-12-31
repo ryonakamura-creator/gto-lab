@@ -40,6 +40,10 @@ export interface PostflopAction {
   /** ベット・レイズ・コールの後、このストリートで出している合計（bb）。 */
   to: number;
   allIn: boolean;
+  /** 画面に出す呼び名（「3ベット」など）。なければ「ベット」か「レイズ」 */
+  name?: string;
+  /** 押せるが、答えの計算に入っていない手。GTO が選ばない理由を書く（EV はない） */
+  off?: string;
 }
 
 /** 実際に打たれた手。kind の raise はベットも含み、to はこのストリートで出している合計（bb）。 */

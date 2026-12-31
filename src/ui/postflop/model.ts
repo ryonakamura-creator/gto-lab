@@ -47,34 +47,36 @@ export function actionLabel(a: PostflopAction): string {
   if (a.kind === 'fold') return 'フォールド';
   if (a.kind === 'check') return 'チェック';
   if (a.kind === 'call') return a.allIn ? 'コール（オールイン）' : 'コール';
-  return a.allIn ? `オールイン ${bb(a.to)}` : `${a.kind === 'bet' ? 'ベット' : 'レイズ'} ${bb(a.to)}`;
+  return a.allIn ? `オールイン ${bb(a.to)}` : `${a.name ?? (a.kind === 'bet' ? 'ベット' : 'レイズ')} ${bb(a.to)}`;
 }
 
-const AGGRESSIVE = ['#e9a23b', '#e76624', '#c93a3a'];
-/** 選択肢の色。降りる = 青、チェックとコール = 緑、賭ける = 大きいほど赤く、オールインは紺。ドリルのボタンの色とそろえている。 */
+/** 賭ける手の赤。大きさが 1 種類なら真ん中の赤、何種類かあるときは大きいほど濃い */
+const REDS = [['#c93a3a'], ['#d9605a', '#a32633'], ['#d9605a', '#c93a3a', '#8f1f2b']];
+/** 選択肢の色。降りる = 青、チェックとコール = 緑、賭ける = 赤、オールイン = 紫で、どの場面でも変えない。ドリルのボタンの色とそろえている。 */
 export function actionColors(actions: PostflopAction[]): string[] {
   const bets = actions.filter((a) => (a.kind === 'bet' || a.kind === 'raise') && !a.allIn).length;
-  let i = 3 - Math.min(3, bets);
+  const reds = REDS[Math.min(bets, 3) - 1] ?? REDS[0];
+  let i = 0;
   return actions.map((a) => {
     if (a.kind === 'fold') return '#3f6fb5';
     if (a.kind === 'check' || a.kind === 'call') return '#23804a';
-    return a.allIn ? '#1d3a7a' : AGGRESSIVE[Math.min(i++, 2)];
+    return a.allIn ? '#7a2f8f' : reds[Math.min(i++, reds.length - 1)];
   });
 }
 
 export interface ClassCell { /** この場面まで来る量（一番多いマスを 1 とする） */ presence: number; freq: number[]; ev: number[]; hands: HandView[] }
 
-/** 手札ごとの答えを、13×13 の表のマスごとにまとめる。来ない手札のマスは null。 */
-export function classCells(v: SpotView & { type: 'action' }): (ClassCell | null)[] {
+/** 手札ごとの答えを、13×13 の表のマスごとにまとめる。来ない手札のマスは null。own（自分の手札）だけは、来ないはずでも出す。 */
+export function classCells(v: SpotView & { type: 'action' }, own?: number): (ClassCell | null)[] {
   const k = v.actions.length;
   const groups: HandView[][] = Array.from({ length: NUM_CLASSES }, () => []);
-  for (const h of v.hands) if (h.weight > 1e-4) groups[COMBO_CLASS[h.combo]].push(h);
+  for (const h of v.hands) if (h.weight > 1e-4 || h.combo === own) groups[COMBO_CLASS[h.combo]].push(h);
   const mean = (hs: HandView[]) => hs.reduce((s, h) => s + h.weight, 0) / hs.length;
   const top = Math.max(...groups.map((hs) => (hs.length ? mean(hs) : 0)));
   return groups.map((hands) => {
     if (!hands.length) return null;
-    const w = hands.reduce((s, h) => s + h.weight, 0);
-    const avg = (f: (h: HandView, a: number) => number) => Array.from({ length: k }, (_, a) => hands.reduce((s, h) => s + h.weight * f(h, a), 0) / w);
+    const share = (h: HandView) => Math.max(h.weight, 1e-6), w = hands.reduce((s, h) => s + share(h), 0);
+    const avg = (f: (h: HandView, a: number) => number) => Array.from({ length: k }, (_, a) => hands.reduce((s, h) => s + share(h) * f(h, a), 0) / w);
     return { presence: mean(hands) / top, freq: avg((h, a) => h.freq[a]), ev: avg((h, a) => h.ev[a]), hands };
   });
 }

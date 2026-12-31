@@ -24,6 +24,8 @@ export interface TableNode {
   to?: number;
   freq: number[][]; ev: number[][]; reach: number[];
   equity?: number[]; folds?: number[]; called?: number[]; sure: string;
+  /** 答えの計算に入っていない手（読み込んだときに足す） */
+  off?: TableMove;
 }
 /** 答えた後の続きだけに使う場面。play = 最後以外の選択肢の割合（手札 1 つが 1 文字、0〜z が 0〜100%） */
 export interface RestNode { id: string; player: number; moves: string[]; next: (string | null)[]; to?: number; play: string[] }
@@ -33,7 +35,25 @@ const FILES: Record<(typeof STACKS)[number], () => Promise<{ default: TableData 
   12: () => import('../../data/table/12.json'), 20: () => import('../../data/table/20.json'), 30: () => import('../../data/table/30.json'),
   40: () => import('../../data/table/40.json'), 60: () => import('../../data/table/60.json'), 100: () => import('../../data/table/100.json'),
 };
-export const loadTable = async (stack: number): Promise<TableData> => (await FILES[stack as keyof typeof FILES]()).default;
+const ready = new WeakMap<TableData, TableData>();
+export async function loadTable(stack: number): Promise<TableData> {
+  const raw = (await FILES[stack as keyof typeof FILES]()).default;
+  let data = ready.get(raw);
+  if (!data) ready.set(raw, (data = { ...raw, nodes: raw.nodes.map(whole) }));
+  return data;
+}
+/** ルールでは選べるのに、答えの計算に入れていない手。押せるようにして、GTO が選ばない理由を見せる */
+const OFF: Partial<Record<TableMove, string>> = {
+  call: 'この設定（GTO Wizard の動画と同じ）の GTO は、SB 以外の席では、最初からコールだけで入りません。参加するならレイズ、参加しないならフォールドです。',
+  fold: 'チェックならお金を払わずにフロップを見られるので、降りる理由がありません。',
+};
+/** 最初に動く場面にコールを、ただでチェックできる場面にフォールドを足す。GTO が選ぶ割合は 0% で、EV はない */
+function whole(n: TableNode): TableNode {
+  const [move, at] = n.id.startsWith('open') && !n.moves.includes('call') ? (['call', 1] as const) : n.moves.includes('check') ? (['fold', 0] as const) : [];
+  if (at === undefined || !move) return n;
+  const put = <T,>(xs: T[], x: T) => [...xs.slice(0, at), x, ...xs.slice(at)];
+  return { ...n, off: move, moves: put(n.moves, move), next: put(n.next, null), freq: n.freq.map((f) => put(f, 0)), ev: n.ev.map((e) => put(e, -Infinity)) };
+}
 
 export interface PreflopConditions {
   /** 0 はおまかせ */
@@ -56,7 +76,7 @@ export async function preflopQuestion(cond: PreflopConditions, random: () => num
   const node = some[pickWeighted(some.map((n) => n.seen), random)];
   const weights = Array.from({ length: NUM_CLASSES }, (_, h) => (node.sure[h] === '1' ? node.reach[h] * CLASS_COMBOS[h].length : 0));
   let cls = pickWeighted(weights, random);
-  for (let i = 0; i < 20 && !worth(node.ev[cls], ASK_POT, random); i++) cls = pickWeighted(weights, random);
+  for (let i = 0; i < 20 && !worth(node.ev[cls].filter(Number.isFinite), ASK_POT, random); i++) cls = pickWeighted(weights, random);
   const combo = comboIndex(...(pick(CLASS_COMBOS[cls]) as [number, number]));
   return build(data, node, combo, dealOthers(data, node, combo, random), random);
 }
@@ -104,11 +124,16 @@ function dealOthers(data: TableData, node: TableNode, mine: number, random: () =
   });
 }
 
+/** プリフロップのレイズの呼び名。最初がレイズ、レイズ返しが 3ベット、その返しが 4ベット */
+export const betName = (raises: number) => (raises ? `${raises + 2}ベット` : 'レイズ');
+
 /** 席の順に行動を進める。行動した人の間にいる席は、降りたことにする。 */
 class Hand {
   readonly paid = [...BLINDS];
   readonly act = Array<string>(SEATS.length).fill('');
   readonly steps: Step[] = [];
+  /** ここまでに何回レイズされたか（オールインも数える） */
+  raises = 0;
   /** 次に行動する席 */
   private at = 0;
   constructor(readonly stack: number) {}
@@ -124,7 +149,8 @@ class Hand {
   /** 一番多く出した額まで出していない人を、順番に降ろす */
   close() { for (let i = 0, s = this.at; i < SEATS.length; i++, s = (s + 1) % SEATS.length) if (this.act[s] !== 'フォールド' && this.paid[s] < this.top) this.play(s, 'フォールド', this.paid[s]); }
   bet(seat: number, to: number): string {
-    const what = to <= this.top ? 'コール' : to >= this.stack ? 'オールイン' : `レイズ ${bb(to)}`;
+    const what = to <= this.top ? 'コール' : to >= this.stack ? 'オールイン' : `${betName(this.raises)} ${bb(to)}`;
+    if (to > this.top) this.raises++;
     this.play(seat, what, to);
     return what;
   }
@@ -149,14 +175,14 @@ function replay(stack: number, node: TableNode, tell: (text: string) => void = (
 
 function build(data: TableData, node: TableNode, combo: number, others: (number | null)[], random: () => number): Question {
   const { ante, stack } = data, hero = node.player, seats = SEATS.length, cls = COMBO_CLASS[combo];
-  const story: string[] = [], { paid, act, steps } = replay(stack, node, (t) => story.push(t));
+  const story: string[] = [], { paid, act, steps, raises } = replay(stack, node, (t) => story.push(t));
   const pot = paid.reduce((s, v) => s + v, ante), top = Math.max(...paid), toCall = node.moves.includes('call') ? top - paid[hero] : 0;
   const action = (m: TableMove): PostflopAction => m === 'fold' ? { kind: 'fold', to: paid[hero], allIn: false } : m === 'check' ? { kind: 'check', to: paid[hero], allIn: false }
-    : m === 'call' ? { kind: 'call', to: top, allIn: top >= stack } : m === 'raise' ? { kind: 'raise', to: node.to!, allIn: false } : { kind: 'raise', to: stack, allIn: true };
+    : m === 'call' ? { kind: 'call', to: top, allIn: top >= stack } : m === 'raise' ? { kind: 'raise', to: node.to!, allIn: false, name: betName(raises) } : { kind: 'raise', to: stack, allIn: true };
   const hands: HandView[] = [];
   // GTO なら選ばない手を打って続きに来ると、自分の手札の重みは 0 になる。採点に使うので、それも入れる
   for (let h = 0; h < NUM_CLASSES; h++) if (node.reach[h] > 0 || h === cls) for (const [a, b] of CLASS_COMBOS[h]) hands.push({ combo: comboIndex(a, b), weight: node.reach[h] / 100, freq: node.freq[h].map((f) => f / 100), ev: node.ev[h] });
-  const actions = node.moves.map((m) => action(m as TableMove));
+  const actions = node.moves.map((m) => ({ ...action(m as TableMove), ...(m === node.off && { off: OFF[m] }) }));
   const info: SeatInfo[] = SEAT_NAMES.map((n, s) => ({ name: n, hero: s === hero, folded: act[s] === 'フォールド', act: act[s], bet: paid[s], left: stack - paid[s], button: s === BTN }));
   return {
     pre: true, kind: kindOf(node), combo, story, steps, start: BLINDS, seats: info, gradePot: gradePot(node.line, stack),
@@ -183,13 +209,14 @@ function playOut(data: TableData, start: TableNode, combo: number, others: (numb
   };
   let id = move(start, choice);
   if (start.moves[choice] === 'fold') return done('あなたが降りたので、ここで終わりです。残っていた人の手札はテーブルに出ています。');
+  if (start.moves[choice] === start.off) return done('この先は計算していないので、ここで終わりです。残っていた人の手札はテーブルに出ています。');
   while (id) {
     const n = nodes.get(id);
     // めったに起きない続きは、計算が粗いのでデータに入れていない
     if (!n) return done('この先は、GTO ではほとんど起きない展開なので、ここで終わりです。');
     hand.foldUntil(n.player);
     if (n.player === hero) {
-      const last = hand.steps.filter((s) => s.act !== 'フォールド').at(-1)!, what = `${SEAT_NAMES[last.seat]} が${last.act.startsWith('レイズ') ? `${bb(last.bet)} にレイズ` : last.act}。もう一度あなたの番です。`;
+      const last = hand.steps.filter((s) => s.act !== 'フォールド').at(-1)!, what = `${SEAT_NAMES[last.seat]} が${last.act}。もう一度あなたの番です。`;
       return 'sure' in n && n.sure[COMBO_CLASS[combo]] === '1' ? done(what, build(data, n, combo, others.map((c, s) => (hand.act[s] === 'フォールド' ? null : c)), random)) : done(`${what}ただ、ここから先はこのアプリの計算では答えがはっきりしないので、出題しません。`);
     }
     const p = chances(n, COMBO_CLASS[others[n.player]!]).map((x, m) => (n.next[m] === null || nodes.has(n.next[m]) ? x : 0));
@@ -216,7 +243,7 @@ export function explainPreflop(q: Question, bestId: number, ev: number[], label:
     if (best.kind === 'check') out.push('BB はもう 1bb を払っているので、ただでフロップを見られます。無理にポットを大きくしない方が得です。');
     if (best.kind === 'raise' && !best.allIn) {
       const call = view.actions.findIndex((a) => a.kind === 'call');
-      out.push(`${bb(best.to)} への${q.steps.some((x) => x.act.startsWith('レイズ')) ? 'レイズ返し' : 'レイズ'}は、${view.actions[0].kind === 'check' ? 'チェック' : '降りる'}より ${bb(ev[bestId])}${call >= 0 ? `、コールより ${bb(ev[bestId] - ev[call])}` : ''} 得です。`);
+      out.push(`${bb(best.to)} への${best.name}は、${view.actions.some((a) => a.kind === 'check') ? 'チェック' : '降りる'}より ${bb(ev[bestId])}${call >= 0 ? `、コールより ${bb(ev[bestId] - ev[call])}` : ''} 得です。`);
     }
     if (best.kind === 'fold') out.push(!enough ? '勝率が足りないので、降ります。' : allIn ? '勝率はほぼ境目で、降りるのとあまり変わりません。' : '勝率だけなら足りていますが、フロップから先で全部は取りきれないと見積もると、降りる方が得です。');
     if (best.kind === 'call') out.push(allIn ? '勝率が足りているので、コールで受けます。' : view.street[0] > 0 ? 'すでに払った分があるので、安くフロップを見られます。' : 'フロップを見て、続けるかを決められます。');

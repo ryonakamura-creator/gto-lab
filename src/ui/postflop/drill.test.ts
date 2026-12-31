@@ -3,7 +3,7 @@ import { COMBO_CARDS } from '../../engine/cards';
 import { COMBO_CLASS } from '../../engine/range';
 import { mulberry32 } from '../../engine/rng';
 import { PostflopSolver, type PostflopConfig } from '../../solver/postflop';
-import { DEFAULTS, addHabit, diceChoice, playOn, diagnose, explain, gradeOf, handOf, noHabits, questions, tableAt, worthAsking, type Conditions, type DrillSolver, type Question } from './drill';
+import { DEFAULTS, addHabit, diceChoice, playOn, diagnose, explain, gradeOf, handOf, noHabits, questions, tableAt, slots, worthAsking, type Conditions, type DrillSolver, type Question } from './drill';
 import { STACKS, raiseTo } from '../../solver/sizes';
 import { loadTable } from './preflopDrill';
 
@@ -134,6 +134,30 @@ describe('答えた後の続き', () => {
     expect(follows).toBeGreaterThan(20);
   });
 
+  it('レイズ返しは 3ベット、その返しは 4ベットと呼ぶ', async () => {
+    const qs = await take({ stack: 100, kind: 'facing' }, 400), bets = (q: Question) => q.steps.filter((s) => /レイズ|ベット|オールイン/.test(s.act)).length;
+    for (const q of qs) q.view.actions.forEach((a) => { if (a.kind === 'raise' && !a.allIn) expect(a.name).toBe(['レイズ', '3ベット', '4ベット'][bets(q)]); });
+    expect(new Set(qs.flatMap((q) => q.steps.map((s) => s.act.split(' ')[0])))).toContain('3ベット');
+  });
+
+  it('どの場面でも、フォールド・コール（チェック）・レイズ・オールインの 4 つが、同じ順に並ぶ', async () => {
+    for (const q of await take({}, 600)) {
+      const all = slots(q);
+      expect(all.map((s) => s.kind === 'check' ? 'call' : s.kind)).toEqual(['fold', 'call', 'raise', 'allin']);
+      // 画面のボタンと選択肢が 1 つずつ対応し、フォールドとコール（チェック）はいつも押せる
+      expect(all.flatMap((s) => (s.at === null ? [] : [s.at])).sort()).toEqual(q.view.actions.map((_, i) => i));
+      expect(all[0].at).not.toBeNull();
+      expect(all[1].at).not.toBeNull();
+      // 計算に入っていない手は、GTO が選ばない手として、理由つきで不正解にする
+      q.view.actions.forEach((a, i) => {
+        if (!a.off) return;
+        expect(handOf(q).freq[i]).toBe(0);
+        expect(gradeOf(q, i)).toMatchObject({ kind: 'bad', loss: 0 });
+        expect(playOn(q, i, Math.random)).toMatchObject({ follow: null, steps: [{ bet: a.to }] });
+      });
+    }
+  });
+
   it('乱数は、小さいと弱い手、大きいと攻める手を選ぶ', () => {
     expect([1, 20, 21, 70, 71, 100].map((n) => diceChoice([0.2, 0.5, 0.3], n))).toEqual([0, 0, 1, 1, 2, 2]);
     expect(diceChoice([0, 1, 0], 100)).toBe(1);
@@ -191,7 +215,7 @@ describe('問題ドリル: ターンとリバー', () => {
 
 describe('クセの診断', () => {
   it('GTO より降りすぎなら知らせ、少ない問題では決めつけない', async () => {
-    const qs = (await take({ stack: 20, seat: 7 }, 60)).filter((q) => q.view.actions[0].kind === 'fold' && handOf(q).freq[0] < 0.05);
+    const qs = (await take({ stack: 20, seat: 7 }, 60)).filter((q) => q.view.toCall > 0 && handOf(q).freq[0] < 0.05);
     const fold = (n: number) => diagnose(qs.slice(0, n).reduce((h, q) => addHabit(h, q, 0), noHabits()));
     expect(fold(3)[0].state).toBe('few-questions');
     expect(fold(8)[0]).toMatchObject({ id: 'preFold', state: 'many', n: 8, mine: 8 });
