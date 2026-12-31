@@ -20,7 +20,7 @@ interface Memory {
 export const VISITS_KEY = 'gto-lab:visits';
 
 /** 日本時間の日付（サーバーの数え方に合わせる） */
-const dayOf = (ms: number) => new Date(ms + 9 * 3600_000).toISOString().slice(0, 10);
+export const dayOf = (ms: number) => new Date(ms + 9 * 3600_000).toISOString().slice(0, 10);
 /** その日が入る週の月曜日 */
 export function weekOf(day: string): string {
   const d = new Date(`${day}T00:00:00Z`);

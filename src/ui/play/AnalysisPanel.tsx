@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { Analysis } from '../../game/ev';
-import { explain, type Part } from '../../game/explain';
+import { explain, type Explanation, type Part } from '../../game/explain';
 import { RangeGrid } from '../RangeGrid';
 import { Term } from '../Term';
 import { sign } from './model';
@@ -34,7 +34,7 @@ export function AnalysisPanel({ a, chosenId }: { a: Analysis; chosenId?: string 
           ))}
         </div>
       </div>
-      <Explain a={a} />
+      <WhyBest label={a.options.find((o) => o.id === a.bestId)!.label} ex={explain(a)} />
       <div>
         <p className="hint" style={{ marginTop: 0 }}>EV は<b>この CPU の戦略を相手にした場合</b>の値です（{a.rollouts.toLocaleString()} 回の<Term id="rollout">シミュレーション</Term>、この先はお互い CPU と同じ戦略でプレイすると仮定）。差が 0.3bb 未満のアクションは、誤差の範囲でほぼ同じです。</p>
       </div>
@@ -59,12 +59,10 @@ const Text = ({ parts }: { parts: Part[] }) => (
 );
 
 /** なぜその選択肢が最善なのかの解説。 */
-function Explain({ a }: { a: Analysis }) {
-  const ex = explain(a);
-  const best = a.options.find((o) => o.id === a.bestId)!;
+export function WhyBest({ label, ex }: { label: string; ex: Explanation }) {
   return (
     <div className="explain">
-      <h3>なぜ「{best.label}」が最善？</h3>
+      <h3>なぜ「{label}」が最善？</h3>
       <p className="explain-summary"><Text parts={ex.summary} /></p>
       <ul>
         {ex.points.map((p, i) => <li key={i}><Text parts={p} /></li>)}
