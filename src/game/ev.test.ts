@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { COMBO_CARDS, NUM_COMBOS, parseCards, type Card } from '../engine/cards';
 import { mulberry32 } from '../engine/rng';
 import { setCpuStyle } from './cpu';
-import { analyze, isOversized, posterior, type CpuDecision } from './ev';
+import { analyze, isOpenLimp, isOversized, posterior, type CpuDecision } from './ev';
 import { BB, applyAction, newHand, options, pot, toCall, type HandState } from './holdem';
 
 const H = (...hs: string[]) => hs.map((h) => parseCards(h) as [Card, Card]);
@@ -180,5 +180,31 @@ describe('大きすぎるオールイン', () => {
     s = applyAction(s, { type: 'raise', to: 750 }, rng);
     s = applyAction(s, { type: 'call' }, rng); // ポット 15bb、残り 12.5bb
     expect(jam(s)).toBe(false);
+  });
+});
+
+describe('一番乗りのリンプ', () => {
+  const call = (a: ReturnType<typeof analyze>) => a.options.find((o) => o.id === 'call')!;
+  it('EV が一番高くても最善にせず、レイズかフォールドから選ぶ', () => {
+    setCpuStyle('loose');
+    // 5 人（UTG）と 2 人（SB）。強い手、境目の手、弱い手
+    const results = [5, 2].flatMap((n) => ['AsAh', 'Jd9d', '7h6h', '5s5c', 'Kc4d', '7c2d'].map((hand) => {
+      const s = newHand(n, 100, n === 2 ? 0 : 2, mulberry32(3), H(hand));
+      expect(s.toAct).toBe(0);
+      return analyze(s, 0, [], 200, 1);
+    }));
+    setCpuStyle('standard');
+    for (const a of results) { expect(call(a).openLimp).toBe(true); expect(a.bestId).not.toBe('call'); }
+    // 前の決め方なら、リンプが最善になっていた手も含まれている
+    expect(results.some((a) => call(a).ev > Math.max(...a.options.filter((o) => o.id !== 'call' && !o.oversized).map((o) => o.ev)))).toBe(true);
+  });
+
+  it('先にリンプした人がいるときや、レイズへのコールは、対象外にしない', () => {
+    let s = newHand(4, 100, 2, rng);
+    expect(isOpenLimp(s, options(s).find((o) => o.id === 'call')!)).toBe(true);
+    s = applyAction(s, { type: 'call' }, rng);
+    expect(isOpenLimp(s, options(s).find((o) => o.id === 'call')!)).toBe(false);
+    s = applyAction(newHand(2, 100, 0, rng), { type: 'raise', to: 250 }, rng);
+    expect(isOpenLimp(s, options(s).find((o) => o.id === 'call')!)).toBe(false);
   });
 });

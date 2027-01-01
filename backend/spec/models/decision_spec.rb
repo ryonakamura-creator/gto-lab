@@ -51,6 +51,23 @@ RSpec.describe Decision do
       expect(d.ev_loss.to_f).to eq 0.8
     end
 
+    describe "プリフロップのコール" do
+      let(:opts) do
+        [{ "id" => "fold", "label" => "フォールド", "ev" => 0, "stdErr" => 0 }, { "id" => "call", "label" => "コール 1bb", "ev" => 1.2, "stdErr" => 0.1 },
+         { "id" => "open25", "label" => "レイズ", "ev" => 0.7, "stdErr" => 0.1 }]
+      end
+      let(:spot) { { street: 0, board: "", options: opts, chosen_id: "call", chosen_label: "コール 1bb", raises_before: 0 } }
+
+      it "一番乗りのリンプは、EV が一番高くても最善にせず、損失は 0 にする" do
+        d = create(:decision, **spot, pot_bb: 1.5, to_call_bb: 1)
+        expect([d.best_id, d.ev_loss.to_f, d.grade]).to eq ["open25", 0.0, "close"]
+      end
+
+      it "先にリンプした人がいれば、コールも最善になる" do
+        expect(create(:decision, **spot, pot_bb: 2.5, to_call_bb: 1).best_id).to eq "call"
+      end
+    end
+
     it "最善手を選べば best" do
       expect(create(:decision, chosen_id: "fold", chosen_label: "フォールド").grade).to eq "best"
     end

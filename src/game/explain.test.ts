@@ -135,14 +135,15 @@ describe('explain: wording edge cases', () => {
     expect(text(a)).toContain('リバースインプライドオッズ');
   });
 
-  it('an open limp being best is explained honestly as a property of these CPUs', () => {
-    const a = analysis(
-      [{ id: 'fold', label: 'フォールド', ev: 0, stdErr: 0 }, { id: 'call', label: 'コール 1bb', ev: 1.2, stdErr: 0.1 }, { id: 'open25', label: 'レイズ（2.5bb）', ev: 1.0, stdErr: 0.1, foldNow: 0.3, evIfContinued: 0.5 }],
-      'call', { street: 0, unopened: true, behind: 3, preflopTop: 0.05 }, { equity: 0.3, potOdds: 0.4 },
-    );
-    const t = text(a);
-    expect(t).toContain('一番乗りはリンプではなくレイズで入るのが基本');
-    expect(t).toContain('強い手なので');
+  it('一番乗りのリンプは EV が高くても比較に使わず、外した理由を添える', () => {
+    const run = (raiseEv: number, best: string) => text(analysis(
+      [{ id: 'fold', label: 'フォールド', ev: 0, stdErr: 0 }, { id: 'call', label: 'コール 1bb', ev: 1.2, stdErr: 0.1, openLimp: true }, { id: 'open25', label: 'レイズ（2.5bb）', ev: raiseEv, stdErr: 0.1, foldNow: 0.3, evIfContinued: 0.5 }],
+      best, { street: 0, unopened: true, behind: 3, preflopTop: 0.05 }, { equity: 0.5, potOdds: 0.4 },
+    ));
+    const raise = run(1, 'open25'), fold = run(-0.4, 'fold');
+    expect(raise).toContain('次に良い「フォールド」より 1.00bb 得');
+    expect(fold).toContain('「レイズ（2.5bb）」にしても EV が −0.40bb なので、降ります');
+    for (const t of [raise, fold]) expect(t).toContain('「コール 1bb」（リンプ）の EV は +1.20bb と高く出ていますが、おすすめからは外しています');
   });
 });
 

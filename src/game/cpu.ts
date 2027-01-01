@@ -3,7 +3,7 @@ import { categoryOf, evaluate } from '../engine/evaluator';
 import { classOfCards, NUM_CLASSES } from '../engine/range';
 import { mulberry32, type Rng } from '../engine/rng';
 import { EQUITY, WEIGHTS } from '../solver/pushfold';
-import { BB, bbSeat, live, pot, raisesThisStreet, sbSeat, toCall, type HandState, type Option } from './holdem';
+import { BB, bbSeat, limpersBefore, live, pot, raisesThisStreet, sbSeat, toCall, type HandState, type Option } from './holdem';
 
 /**
  * CPU の戦略。
@@ -233,7 +233,7 @@ export function policy(s: HandState, opts: Option[], hole: readonly [Card, Card]
     const isBB = p === bbSeat(s), isSB = p === sbSeat(s);
     if (raisesNow === 0) {
       // まだ誰もレイズしていない（オープン・リンプ・フォールド）。
-      const limpers = s.committed.filter((c, i) => i !== bbSeat(s) && i !== p && c === BB && !s.folded[i]).length;
+      const limpers = limpersBefore(s);
       if (s.n === 2) {
         // ヘッズアップの SB: 広くオープンし、ときどきリンプする。
         pAggr = sigmoid((e - TUNE.openBase) * 14);

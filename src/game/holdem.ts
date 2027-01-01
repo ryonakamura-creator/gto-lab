@@ -300,6 +300,9 @@ function showdown(s: HandState): HandState {
 
 export interface Option { id: string; label: string; action: Action }
 
+/** プリフロップで、今行動する人より前にリンプ（レイズせず 1bb だけで参加）した人数。BB は払っているだけなので数えない。 */
+export const limpersBefore = (s: HandState): number => s.committed.filter((c, i) => i !== bbSeat(s) && i !== s.toAct && c === BB && !s.folded[i]).length;
+
 /**
  * 実際に押せるアクションを、練習しやすいサイズに絞って並べる。
  * プリフロップ: 2.5bb / 3.5bb のオープン（リンパー 1 人につき +1bb）、3 倍の 3bet。
@@ -320,7 +323,7 @@ export function options(s: HandState): Option[] {
   const potNow = pot(s);
   if (s.street === 0 && s.currentBet <= BB) {
     // リンパー（BB 以外で BB と同額を入れた人）の数だけ大きくする。
-    const limpers = s.committed.filter((c, i) => i !== bbSeat(s) && i !== p && c === BB && !s.folded[i]).length;
+    const limpers = limpersBefore(s);
     sizes.push(
       { id: 'open25', label: 'レイズ', to: (2.5 + limpers) * BB },
       { id: 'open35', label: 'レイズ', to: (3.5 + limpers) * BB },

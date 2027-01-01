@@ -3,7 +3,7 @@ import { categoryOf, evaluate, type Category } from '../engine/evaluator';
 import { COMBO_CLASS, NUM_CLASSES, classOfCards } from '../engine/range';
 import { mulberry32, type Rng } from '../engine/rng';
 import { PREFLOP_TOP, policy, previousAggressor, sample, sizeRatio } from './cpu';
-import { BB, applyAction, bbSeat, live, options, pot, positionName, raisesThisStreet, toCall, type HandState, type Option } from './holdem';
+import { BB, applyAction, bbSeat, limpersBefore, live, options, pot, positionName, raisesThisStreet, toCall, type HandState, type Option } from './holdem';
 
 /**
  * プレイヤーの各アクションの EV を、CPU の戦略に対してシミュレーションで求める。
@@ -40,7 +40,12 @@ export interface OptionEv {
   putInBb?: number;
   /** ポットに対して大きすぎるオールイン。押すことはできるが、「最善」には選ばない。 */
   oversized?: boolean;
+  /** 一番乗りのリンプ。押すことはできるが、「最善」には選ばない。 */
+  openLimp?: boolean;
 }
+
+/** 選ぶことはできるが、「最善」やほかの手との比較には使わない手か。 */
+export const isExcluded = (o: OptionEv): boolean => !!(o.oversized || o.openLimp);
 
 /**
  * コール後のポットの何倍を超えるオールインを「大きすぎる」とみなすか。
@@ -55,6 +60,14 @@ const SHORT_JAM_BB = 25;
 export const isOversized = (s: HandState, o: Option): boolean =>
   o.id === 'allin' && o.action.type === 'raise' && sizeRatio(s, o) > OVERSIZE_RATIO &&
   !(s.street === 0 && s.currentBet > BB && o.action.to <= SHORT_JAM_BB * BB);
+
+/**
+ * 一番乗りのリンプ（まだ誰も参加していないのに、レイズせず 1bb だけで入る）か。
+ * この CPU は参加する手が広く、リンプをあまりとがめないので、EV が実戦より高く出る。
+ * 参加するならレイズ、しないならフォールドという基本を身につけられるように、SB も含めて最善にはしない。
+ */
+export const isOpenLimp = (s: HandState, o: Option): boolean =>
+  s.street === 0 && o.id === 'call' && raisesThisStreet(s) === 0 && limpersBefore(s) === 0;
 
 export interface Draws {
   /** ストレートが完成する数字（0 = 2 … 12 = A）。 */
@@ -255,10 +268,11 @@ export function analyze(state: HandState, hero: number, history: CpuDecision[], 
       ev.putInBb = (o.action.to - state.committed[hero]) / BB;
       if (isOversized(state, o)) ev.oversized = true;
     }
+    if (isOpenLimp(state, o)) ev.openLimp = true;
     return ev;
   });
-  // フォールドかチェックは必ずあるので、大きすぎるオールインを除いても空にはならない
-  const best = evs.filter((o) => !o.oversized).reduce((a, b) => (b.ev > a.ev ? b : a));
+  // フォールドかチェックは必ずあるので、対象外の手を除いても空にはならない
+  const best = evs.filter((o) => !isExcluded(o)).reduce((a, b) => (b.ev > a.ev ? b : a));
   const tc = toCall(state, hero);
 
   return {

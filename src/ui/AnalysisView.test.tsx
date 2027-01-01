@@ -30,6 +30,36 @@ describe('サンプル', () => {
   });
 });
 
+describe('復習の問題の見せ方', () => {
+  const open = async (d: object) => {
+    setToken('tok');
+    fakeServer({ 'GET /me': { body: { user: USER } }, 'GET /stats': { body: SAMPLE.stats }, 'GET /reviews': { body: [{ ...spot, ...d }] } });
+    show(<AnalysisView />);
+    await quiz();
+  };
+  const cards = (label: RegExp) => screen.getByText(label).nextElementSibling!.children;
+
+  it('場のカードと手札を分けて見せ、まだ開いていないカードは枠だけにする', async () => {
+    await open({ street: 1, board: 'Ts7h2c', hole_cards: 'AhKd', position: 'CO' });
+    expect(cards(/^場のカード（フロップ）/)).toHaveLength(5);
+    expect(document.querySelectorAll('.review-table .slot')).toHaveLength(2);
+    expect(cards(/^あなたの手札（CO）/)).toHaveLength(2);
+  });
+
+  it('プリフロップでは、場のカードを出さない', async () => {
+    await open({ street: 0, board: '' });
+    expect(screen.queryByText(/^場のカード/)).toBeNull();
+  });
+
+  it('苦手な場面は上位だけを出し、押すと全部見られる', async () => {
+    await open({});
+    const rows = () => document.querySelectorAll('.spots tbody tr').length;
+    expect(rows()).toBe(5);
+    await userEvent.click(screen.getByRole('button', { name: /場面も見る/ }));
+    expect(rows()).toBe(SAMPLE.stats.spots.length);
+  });
+});
+
 describe('ログイン中の復習', () => {
   const answered = (choiceId: string) => ({ ...checkAnswer(spot, choiceId), decision: { ...spot, next_review_on: '2027-01-02', correct_answers_left: 3 } });
   const start = (routes: Record<string, Reply | ((b: unknown) => Reply)>) => {

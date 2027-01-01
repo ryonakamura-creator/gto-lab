@@ -49,9 +49,8 @@ export function AnalysisView() {
   }
 
   return (
-    <ReportView stats={stats} error={error}>
+    <ReportView stats={stats} error={error} footer={backendInfo && <p className="hint">バックエンド: Ruby on Rails {backendInfo.rails} / Ruby {backendInfo.ruby} / PostgreSQL</p>}>
       <ReviewQuiz items={reviews} total={stats?.summary.due_reviews} emptyText={noReviewText(stats?.summary)} answer={answerReview} onDone={load} coach />
-      {backendInfo && <p className="hint">バックエンド: Ruby on Rails {backendInfo.rails} / Ruby {backendInfo.ruby} / PostgreSQL</p>}
     </ReportView>
   );
 }
@@ -80,10 +79,14 @@ function SampleReport({ onClose }: { onClose: () => void }) {
   );
 }
 
+/** 「苦手な場面」に最初に出す数 */
+const TOP_SPOTS = 5;
+
 /** 成績のまとめと「苦手な場面」の表。自分の成績とサンプルの両方で使う。 */
-function ReportView({ stats, error, notice, children }: { stats: Stats | null; error?: string; notice?: ReactNode; children: ReactNode }) {
-  const sum = stats?.summary;
-  const maxLoss = Math.max(0.01, ...(stats?.spots ?? []).map((sp) => sp.total_ev_loss));
+function ReportView({ stats, error, notice, footer, children }: { stats: Stats | null; error?: string; notice?: ReactNode; footer?: ReactNode; children: ReactNode }) {
+  const [all, setAll] = useState(false);
+  const sum = stats?.summary, spots = stats?.spots ?? [];
+  const maxLoss = Math.max(0.01, ...spots.map((sp) => sp.total_ev_loss));
 
   return (
     <div className="stack">
@@ -98,16 +101,18 @@ function ReportView({ stats, error, notice, children }: { stats: Stats | null; e
         <div className="stat"><div className="k">今日の復習</div><div className="v">{sum?.due_reviews ?? '—'}</div></div>
       </section>
 
+      {children}
+
       <section className="panel">
         <h2>苦手な場面</h2>
         <p className="sub">場面の種類ごとに、<Term id="ev">EV</Term> の損失を合計しました。上にあるほど、直すと収支が伸びる場面です。</p>
-        {!stats?.spots.length ? (
+        {!spots.length ? (
           <p className="sub" style={{ margin: 0 }}>まだデータがありません。CPU 対戦を何ハンドか打つと表示されます。</p>
         ) : (
           <table className="data spots">
             <thead><tr><th>場面</th><th className="num">回数</th><th className="num">ミス率</th><th className="num">平均損失</th><th>損失の合計</th></tr></thead>
             <tbody>
-              {stats.spots.map((sp) => (
+              {spots.slice(0, all ? undefined : TOP_SPOTS).map((sp) => (
                 <tr key={sp.spot_type}>
                   <td>{sp.label}</td>
                   <td className="num" data-label="回数">{sp.count}</td>
@@ -124,9 +129,9 @@ function ReportView({ stats, error, notice, children }: { stats: Stats | null; e
             </tbody>
           </table>
         )}
+        {spots.length > TOP_SPOTS && <button className="btn secondary" style={{ marginTop: 12 }} aria-expanded={all} onClick={() => setAll(!all)}>{all ? '上位だけにする' : `残り ${spots.length - TOP_SPOTS} 場面も見る`}</button>}
       </section>
-
-      {children}
+      {footer}
     </div>
   );
 }
@@ -167,26 +172,29 @@ function ReviewQuiz({ items, total = items.length, emptyText = noReviewText(), a
     try { await onDone(d.id); } finally { setBusy(false); setResult(null); }
   };
   const plan = result && nextReviewText(result.decision);
-  const best = Math.max(...d.options.map((o) => o.ev));
+  const place = d.position || (d.hero_button ? 'SB（ボタン）' : 'BB'), board = parseCards(d.board);
 
   return (
     <section className="panel">
       <h2>今日の復習（残り {total} 問）</h2>
       <p className="sub">以前ミスした場面です。今度はどうしますか？ 間違えた問題は翌日に、正解した問題も日をあけてまた出ます。</p>
-      <div className="review-spot">
-        <div>
-          <div className="hint">{STREET_NAMES[d.street]} ・ あなたは {d.position || (d.hero_button ? 'SB（ボタン）' : 'BB')}</div>
-          <div className="row" style={{ gap: 6, marginTop: 6 }}>
-            {parseCards(d.hole_cards).map((c) => <PlayingCard key={c} card={c} />)}
-            {d.board && <span style={{ width: 16 }} />}
-            {parseCards(d.board).map((c) => <PlayingCard key={c} card={c} small />)}
+      <div className="review-table">
+        <p className="review-spot">{d.spot_label}</p>
+        {board.length > 0 && (
+          <div>
+            <div className="lab">場のカード（{STREET_NAMES[d.street]}）</div>
+            <div className="cards">{Array.from({ length: 5 }, (_, i) => (i < board.length ? <PlayingCard key={i} card={board[i]} /> : <span key={i} className="pcard slot" />))}</div>
           </div>
+        )}
+        <div className="pot">ポット <b>{d.pot_bb}bb</b>{d.to_call_bb > 0 && <> ・ コールに <b>{d.to_call_bb}bb</b></>}</div>
+        <div>
+          <div className="lab">あなたの手札（{place}）</div>
+          <div className="cards">{parseCards(d.hole_cards).map((c) => <PlayingCard key={c} card={c} />)}</div>
         </div>
-        <div className="hint">ポット {d.pot_bb}bb{d.to_call_bb > 0 ? ` ・ コールに ${d.to_call_bb}bb` : ''}<br />{d.spot_label}</div>
       </div>
-      <div className="row" style={{ marginTop: 12, gap: 8 }}>
+      <div className="review-choices">
         {d.options.map((o) => {
-          const cls = !result ? 'btn' : o.ev === best ? 'btn good-btn' : o.id === result.choiceId ? (result.correct ? 'btn good-btn' : 'btn bad-btn') : 'btn secondary';
+          const cls = !result ? 'btn pf-act' : o.id === d.best_id ? 'btn good-btn' : o.id === result.choiceId ? (result.correct ? 'btn good-btn' : 'btn bad-btn') : 'btn secondary';
           return (
             <button key={o.id} className={cls} disabled={busy || !!result} onClick={() => answer(o.id)}>
               {o.label}{result && <span className="ev-chip">{sign(o.ev)}</span>}
