@@ -71,6 +71,22 @@ describe('CPU 対戦', () => {
     expect(line.at(-1)!.player).toBe(hero);
   });
 
+  it('降りた CPU の手札は消え、場のカードと最後の手札はめくれて出る', async () => {
+    noServer();
+    show(<PlayView />);
+    const cpus = () => [...document.querySelectorAll<HTMLElement>('.seat:not(.hero)')];
+    for (let i = 0; i < 20 && !finished(); i++) {
+      await untilTurn();
+      for (const seat of cpus()) expect(seat.querySelectorAll('.cards').length).toBe(seat.classList.contains('folded') ? 0 : 1);
+      if (!finished()) await press(passive());
+    }
+    const showdown = !!screen.queryByText(/^ショーダウン:/);
+    expect(document.querySelectorAll('.center .flip').length).toBe(5);
+    expect(showdown).toBe(true);
+    expect(document.querySelectorAll('.seat .flip').length).toBe(cpus().filter((c) => !c.classList.contains('folded')).length * 2);
+    expect(document.querySelectorAll('.pot-win').length).toBe(document.querySelectorAll('.seat.won').length);
+  });
+
   it('「答え合わせ」では、行動するまで EV を見せない', async () => {
     noServer();
     show(<PlayView />);

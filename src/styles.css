@@ -14,7 +14,15 @@
   --good: #0aac23;
   --critical: #eb6263;
   --warning: #d28e05;
-  --felt: #0f3d2e;
+  /* テーブルとカード: 深い緑の布、くるみ材の縁、細い真鍮の線、象牙色のカード */
+  --felt: radial-gradient(ellipse at 50% 42%, #1b5443 0%, #113c30 52%, #0a261f 100%);
+  --rail: linear-gradient(170deg, #4a3527 0%, #2c1e16 45%, #1a110c 100%);
+  --brass: #bfa36a;
+  --brass-line: rgba(191, 163, 106, 0.42);
+  --plate: rgba(9, 17, 15, 0.8);
+  --card-edge: #f4efe3;
+  --card-back: repeating-linear-gradient(45deg, rgba(191, 163, 106, 0.2) 0 1px, transparent 1px 5px), repeating-linear-gradient(-45deg, rgba(191, 163, 106, 0.2) 0 1px, transparent 1px 5px), #1b2740;
+  --chip: radial-gradient(circle, #8c2f36 0 38%, #e9dfc8 40% 46%, #6f2329 48%);
   --radius: 10px;
   font-family: 'Inter', 'Hiragino Sans', 'Noto Sans JP', 'Yu Gothic UI', system-ui, sans-serif;
   font-size: 14px;
@@ -92,15 +100,17 @@ input[type='range'] { width: 220px; accent-color: var(--series-1); }
 .error { color: var(--critical); font-size: 13px; }
 
 /* Trainer */
-.table-felt { background: radial-gradient(ellipse at center, #17573f 0%, var(--felt) 70%); border-radius: 120px; border: 6px solid #2a1f14; padding: 36px 24px; text-align: center; position: relative; }
+.table-felt, .poker-table { border: 12px solid transparent; background: var(--felt) padding-box, var(--rail) border-box; box-shadow: inset 0 0 0 1px var(--brass-line), inset 0 6px 26px rgba(0,0,0,0.5), 0 0 0 1px rgba(0,0,0,0.6), 0 16px 34px rgba(0,0,0,0.45); }
+.table-felt { border-radius: 120px; padding: 36px 24px; text-align: center; position: relative; }
 .cards { display: flex; gap: 10px; justify-content: center; }
-.pcard { width: 64px; height: 90px; border-radius: 8px; background: #fafafa; color: #111; display: flex; flex-direction: column; align-items: center; justify-content: center; font-weight: 700; box-shadow: 0 4px 12px rgba(0,0,0,0.4); }
-.pcard .r { font-size: 28px; line-height: 1; }
-.pcard .s { font-size: 24px; line-height: 1; }
-.pcard.red { color: #d0312d; }
-.pcard.sm { width: 40px; height: 56px; }
-.pcard.sm .r { font-size: 17px; }
-.pcard.sm .s { font-size: 15px; }
+.pcard { width: 64px; height: 90px; padding: 5px 7px; border-radius: 7px; background: linear-gradient(160deg, #fffdf8, #f1ebdd); color: #1c1b1a; display: flex; flex-direction: column; align-items: center; justify-content: space-between; font-family: 'Palatino Linotype', Palatino, 'Noto Serif', 'Times New Roman', serif; font-weight: 700; font-variant-numeric: lining-nums; box-shadow: inset 0 0 0 1px rgba(120, 98, 58, 0.35), 0 1px 2px rgba(0,0,0,0.4), 0 6px 14px rgba(0,0,0,0.32); }
+.pcard .r { align-self: flex-start; font-size: 30px; line-height: 1; letter-spacing: -0.04em; }
+.pcard .s { align-self: flex-end; font-size: 40px; line-height: 0.9; }
+.pcard.red { color: #a8232b; }
+.pcard.sm { width: 40px; height: 56px; padding: 0; justify-content: center; border-radius: 5px; }
+.pcard.sm .r, .pcard.sm .s { align-self: center; }
+.pcard.sm .r { font-size: 20px; }
+.pcard.sm .s { font-size: 17px; line-height: 1; }
 .situation { margin-top: 18px; font-size: 15px; }
 .situation strong { font-size: 18px; }
 .pill { display: inline-block; padding: 2px 10px; border-radius: 99px; background: rgba(0,0,0,0.35); font-size: 12px; margin: 0 4px; }
@@ -176,24 +186,27 @@ input[type='text']:focus, input[type='number']:focus, select:focus { outline: 2p
 .play-grid { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(320px, 1fr); gap: 16px; align-items: start; }
 @media (max-width: 980px) { .play-grid { grid-template-columns: 1fr; } }
 /* 楕円のテーブル。席は PlayView の seatStyle で楕円の上に絶対配置する。 */
-.poker-table { position: relative; height: 470px; margin: 0 6px; background: radial-gradient(ellipse at center, #17573f 0%, var(--felt) 72%); border: 6px solid #2a1f14; border-radius: 50%; }
+.poker-table { position: relative; height: 470px; margin: 0 6px; border-radius: 50%; }
+/* 布の上の、賭ける場所を示す細い線 */
+.poker-table::before { content: ''; position: absolute; inset: 21% 19%; border: 1px solid rgba(191, 163, 106, 0.2); border-radius: 50%; pointer-events: none; }
 .poker-table.n2 { height: 400px; }
 .poker-table .center { position: absolute; left: 50%; top: 47%; transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; gap: 8px; }
-.pot { background: rgba(0,0,0,0.35); border-radius: 99px; padding: 3px 14px; font-size: 13px; }
-.seat { position: absolute; transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 8px; border-radius: 12px; border: 2px solid transparent; background: rgba(0,0,0,0.28); min-width: 112px; text-align: center; transition: opacity 0.2s; }
+.pot, .drill-table .pot-chip { background: rgba(4, 14, 11, 0.55); border: 1px solid var(--brass-line); border-radius: 99px; padding: 3px 14px; font-size: 13px; }
+.seat { position: absolute; transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 8px; border-radius: 12px; border: 1px solid rgba(255, 255, 255, 0.09); background: var(--plate); box-shadow: 0 4px 12px rgba(0,0,0,0.3); min-width: 112px; text-align: center; transition: opacity 0.2s; }
 .seat .cards { display: flex; gap: 3px; }
-.seat.hero { flex-direction: row; gap: 10px; text-align: left; background: rgba(0,0,0,0.35); }
-.seat.active { border-color: var(--warning); }
-.seat.folded { opacity: 0.4; }
-.seat.won { border-color: var(--good); }
+.seat.hero { flex-direction: row; gap: 10px; text-align: left; }
+.seat.active { border-color: var(--brass); box-shadow: 0 0 0 1px var(--brass), 0 4px 12px rgba(0,0,0,0.3); }
+.seat.folded { opacity: 0.55; }
+.seat-info .muted { color: #b3bdb7; }
+.seat.won { border-color: var(--good); box-shadow: 0 0 0 1px var(--good), 0 4px 12px rgba(0,0,0,0.3); }
 .seat-info { font-size: 12px; line-height: 1.35; }
 .seat-info .pos { font-size: 10px; color: var(--text-secondary); border: 1px solid var(--border); border-radius: 4px; padding: 0 4px; margin-left: 2px; }
-.seat-info .last-act { font-size: 11px; color: #cfe3ff; }
+.seat-info .last-act { font-size: 11px; color: #d8e2dc; }
 .seg.wrap { flex-wrap: wrap; }
-.seat-info .bet { color: #ffd479; }
-.dealer { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: #fafafa; color: #111; font-size: 11px; font-weight: 800; margin-left: 6px; }
-.pcard.back { background: repeating-linear-gradient(45deg, #2a4fa8 0 6px, #1f3d86 6px 12px); border: 3px solid #fafafa; }
-.pcard.slot { background: rgba(0,0,0,0.18); box-shadow: none; border: 1px dashed rgba(255,255,255,0.18); }
+.seat-info .bet { color: #e3c98f; }
+.dealer { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: var(--card-edge); color: #2c1e16; box-shadow: inset 0 0 0 1.5px var(--brass); font-size: 11px; font-weight: 800; margin-left: 6px; }
+.pcard.back { background: var(--card-back); border: 3px solid var(--card-edge); box-shadow: 0 1px 2px rgba(0,0,0,0.4), 0 4px 10px rgba(0,0,0,0.3); }
+.pcard.slot { background: rgba(0,0,0,0.14); box-shadow: none; border: 1px solid rgba(191, 163, 106, 0.22); }
 .actions { display: flex; flex-direction: column; gap: 8px; align-items: center; }
 .actions .row { justify-content: center; }
 .btn.act { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 120px; padding: 10px 14px; }
@@ -216,8 +229,8 @@ input[type='text']:focus, input[type='number']:focus, select:focus { outline: 2p
 .ev-row .bar i.neg { background: var(--critical); }
 .ev-row .val { text-align: right; }
 .seat:not(.hero) .pcard.sm { width: 32px; height: 45px; }
-.seat:not(.hero) .pcard.sm .r { font-size: 14px; }
-.seat:not(.hero) .pcard.sm .s { font-size: 12px; }
+.seat:not(.hero) .pcard.sm .r { font-size: 17px; }
+.seat:not(.hero) .pcard.sm .s { font-size: 14px; }
 .play-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
 .play-stats .stat .v { font-size: 17px; }
 
@@ -292,12 +305,12 @@ a.btn { text-decoration: none; }
 .drill-table .seat { left: var(--x); top: var(--y); }
 @media (min-width: 721px) {
   .drill-table .seat:not(.hero) .pcard { width: 26px; height: 36px; border-width: 2px; }
-  .drill-table .seat.hero .pcard { width: 48px; height: 68px; }
-  .drill-table .seat.hero .pcard .r { font-size: 21px; }
-  .drill-table .seat.hero .pcard .s { font-size: 18px; }
+  .drill-table .seat.hero .pcard { width: 48px; height: 68px; padding: 4px 5px; }
+  .drill-table .seat.hero .pcard .r { font-size: 24px; }
+  .drill-table .seat.hero .pcard .s { font-size: 31px; }
 }
 .drill-table .seat.folded { padding: 4px 10px; }
-.drill-table .pot-chip { padding: 4px 12px; border-radius: 99px; background: rgba(0,0,0,0.35); }
+.drill-table .pot-chip { padding: 4px 14px; font-size: inherit; }
 .drill-flow { display: flex; flex-wrap: wrap; gap: 6px; min-height: 30px; margin: 0 0 12px; padding: 0; list-style: none; font-size: 12px; }
 .drill-flow li { padding: 4px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-2); }
 .drill-flow .fold { color: var(--text-muted); }
@@ -329,36 +342,36 @@ a.btn { text-decoration: none; }
 .drill-choices .picked.bad { --mark: var(--critical); }
 .drill-choices .mark { position: absolute; top: -8px; left: -4px; width: 22px; height: 22px; border-radius: 50%; background: var(--mark); color: #fff; font-size: 13px; line-height: 22px; font-style: normal; }
 .drill-choices .ok .mark { color: #1a1a19; }
-/* ---- ドリルの動き。動きを減らす設定の人には出さない ---- */
-.drill-table .flip { position: relative; }
+/* ---- テーブルの動き（CPU 対戦とドリル）。動きを減らす設定の人には出さない ---- */
+.poker-table .flip { position: relative; }
 .flip-back, .muck, .chip-fly, .pot-win { display: none; }
-.drill-table .pot-num { display: inline-block; }
+.poker-table .pot-num { display: inline-block; }
 @media (prefers-reduced-motion: no-preference) {
-  .drill-table .pop { animation: drill-pop 0.25s ease-out; }
+  .poker-table .pop { animation: drill-pop 0.25s ease-out; }
   /* 新しいハンド: 真ん中からカードが配られる */
-  .drill-table .cards > .pcard { animation: drill-deal 0.35s calc(var(--k, 0) * 25ms) cubic-bezier(0.2, 0.8, 0.3, 1) backwards; }
-  .drill-table .cards > .pcard:nth-child(2) { animation-delay: calc(var(--k, 0) * 25ms + 60ms); }
+  .poker-table .cards > .pcard:not(.slot) { animation: drill-deal 0.35s calc(var(--k, 0) * 25ms) cubic-bezier(0.2, 0.8, 0.3, 1) backwards; }
+  .poker-table .cards > .pcard:nth-child(2) { animation-delay: calc(var(--k, 0) * 25ms + 60ms); }
   /* 賭ける: 席からポットへチップが飛び、ポットの数字がはねる */
-  .drill-table .chip-fly { display: block; position: absolute; left: 50%; top: 50%; width: 20px; height: 20px; margin: -10px; border-radius: 50%; border: 4px dashed #fff8e1; background: #d39a1e; box-shadow: 0 2px 6px rgba(0,0,0,0.5); opacity: 0; pointer-events: none; animation: drill-chip 0.5s cubic-bezier(0.3, 0.1, 0.2, 1); }
-  .drill-table .pot-num { animation: drill-bump 0.35s 0.2s ease-out; }
+  .poker-table .chip-fly { display: block; position: absolute; left: 50%; top: 50%; width: 20px; height: 20px; margin: -10px; border-radius: 50%; border: 3px dashed #e9dfc8; background: var(--chip) border-box; box-shadow: 0 2px 6px rgba(0,0,0,0.5); opacity: 0; pointer-events: none; animation: drill-chip 0.5s cubic-bezier(0.3, 0.1, 0.2, 1); }
+  .poker-table .pot-num { animation: drill-bump 0.35s 0.2s ease-out; }
   /* 降りる: 手札を真ん中へ流す */
-  .drill-table .muck { display: flex; position: absolute; left: 50%; top: 0; gap: 2px; margin-left: -20px; pointer-events: none; }
-  .drill-table .muck i { width: 18px; height: 25px; border-radius: 4px; border: 2px solid #fafafa; background: #2a4fa8; opacity: 0; animation: drill-muck 0.45s ease-in; }
-  .drill-table .muck i + i { animation-delay: 50ms; }
+  .poker-table .muck { display: flex; position: absolute; left: 50%; top: 0; gap: 2px; margin-left: -20px; pointer-events: none; }
+  .poker-table .muck i { width: 18px; height: 25px; border-radius: 4px; border: 2px solid var(--card-edge); background: var(--card-back); opacity: 0; animation: drill-muck 0.45s ease-in; }
+  .poker-table .muck i + i { animation-delay: 50ms; }
   /* 自分の番: 枠がゆっくり光る */
-  .drill-table .seat.active { animation: drill-turn 1.6s ease-in-out infinite; }
+  .poker-table .seat.active { animation: drill-turn 1.6s ease-in-out infinite; }
   /* 最後: 席の順に手札がめくれる */
-  .drill-table .cards { perspective: 420px; }
-  .drill-table .flip { transform-style: preserve-3d; animation: drill-flip 0.55s calc(var(--k, 0) * 60ms + 120ms) cubic-bezier(0.3, 1.3, 0.5, 1) backwards; }
-  .drill-table .flip + .flip { animation-delay: calc(var(--k, 0) * 60ms + 220ms); }
-  .drill-table .flip > * { backface-visibility: hidden; }
-  .drill-table .flip-back { display: block; position: absolute; inset: 0; transform: rotateY(180deg); border-radius: 8px; border: 2px solid #fafafa; background: repeating-linear-gradient(45deg, #2a4fa8 0 6px, #1f3d86 6px 12px); }
+  .poker-table .cards { perspective: 420px; }
+  .poker-table .flip { transform-style: preserve-3d; animation: drill-flip 0.55s calc(var(--k, 0) * 60ms + 120ms) cubic-bezier(0.3, 1.3, 0.5, 1) backwards; }
+  .poker-table .flip + .flip { animation-delay: calc(var(--k, 0) * 60ms + 220ms); }
+  .poker-table .flip > * { backface-visibility: hidden; }
+  .poker-table .flip-back { display: block; position: absolute; inset: 0; transform: rotateY(180deg); border-radius: 5px; border: 2px solid var(--card-edge); background: var(--card-back); }
   /* 全員が降りた: ポットが手元に来る */
-  .drill-table .pot-win { display: flex; gap: 3px; position: absolute; top: 0; pointer-events: none; }
-  .drill-table .pot-win i { width: 20px; height: 20px; border-radius: 50%; border: 4px dashed #fff8e1; background: #d39a1e; opacity: 0; animation: drill-win 0.7s 0.15s ease-in; }
-  .drill-table .pot-win i:nth-child(2) { animation-delay: 0.23s; }
-  .drill-table .pot-win i:nth-child(3) { animation-delay: 0.31s; }
-  .drill-table .seat.won { animation: drill-glow 0.9s 0.7s ease-out; }
+  .poker-table .pot-win { display: flex; gap: 3px; position: absolute; top: 0; pointer-events: none; }
+  .poker-table .pot-win i { width: 20px; height: 20px; border-radius: 50%; border: 3px dashed #e9dfc8; background: var(--chip) border-box; opacity: 0; animation: drill-win 0.7s 0.15s ease-in; }
+  .poker-table .pot-win i:nth-child(2) { animation-delay: 0.23s; }
+  .poker-table .pot-win i:nth-child(3) { animation-delay: 0.31s; }
+  .poker-table .seat.won { animation: drill-glow 0.9s 0.7s ease-out; }
   /* 答え合わせ: 印がはね、割合のバーが伸び、表が左上から波のように出る */
   .drill-choices .btn { transition: opacity 0.25s, transform 0.12s; }
   .drill-choices .btn:not(:disabled):hover { transform: translateY(-2px); }
@@ -370,11 +383,11 @@ a.btn { text-decoration: none; }
 }
 @keyframes drill-deal { from { opacity: 0; transform: translate(var(--dx), var(--dy)) rotate(-40deg) scale(0.6); } }
 @keyframes drill-chip { 0% { opacity: 1; transform: none; } 75% { opacity: 1; } 100% { opacity: 0; transform: translate(var(--dx), var(--dy)) scale(0.8); } }
-@keyframes drill-bump { 40% { transform: scale(1.25); color: #ffd479; } }
+@keyframes drill-bump { 40% { transform: scale(1.25); color: #e3c98f; } }
 @keyframes drill-muck { 0% { opacity: 0.9; transform: none; } 100% { opacity: 0; transform: translate(var(--dx), var(--dy)) rotate(120deg) scale(0.7); } }
-@keyframes drill-turn { 50% { box-shadow: 0 0 0 5px rgba(250, 178, 25, 0.22); } }
+@keyframes drill-turn { 50% { box-shadow: 0 0 0 1px var(--brass), 0 0 0 6px rgba(191, 163, 106, 0.2); } }
 @keyframes drill-flip { from { transform: rotateY(180deg); } }
-@keyframes drill-win { 0% { opacity: 1; transform: none; } 80% { opacity: 1; } 100% { opacity: 0; transform: translateY(130px) scale(0.7); } }
+@keyframes drill-win { 0% { opacity: 1; transform: none; } 80% { opacity: 1; } 100% { opacity: 0; transform: translate(var(--wx, 0), var(--wy, 130px)) scale(0.7); } }
 @keyframes drill-glow { 30% { box-shadow: 0 0 0 6px rgba(12, 163, 12, 0.45); } }
 @keyframes drill-mark { from { opacity: 0; transform: scale(0.2); } }
 @keyframes drill-grow { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
@@ -453,6 +466,7 @@ a.btn { text-decoration: none; }
   .play-controls .seg button { flex: 1; }
   .play-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .play-controls select { width: 100%; text-overflow: ellipsis; }
+  .table-felt, .poker-table { border-width: 8px; }
   .poker-table { height: 480px; margin: 0; }
   .poker-table .center { top: 50%; gap: 6px; }
   .poker-table.n3 .center { top: 57%; }
@@ -466,19 +480,19 @@ a.btn { text-decoration: none; }
   .drill-choices .act-allin, .drill-choices .btn:last-child:not(.act-call):not(:only-child) { font-size: 12.5px; letter-spacing: -0.02em; }
   .drill-choices .ev-chip { display: block; margin: 0; font-size: 12px; }
   .poker-table .center .pcard.sm { width: 32px; height: 45px; }
-  .poker-table .center .pcard.sm .r { font-size: 14px; }
-  .poker-table .center .pcard.sm .s { font-size: 12px; }
+  .poker-table .center .pcard.sm .r { font-size: 17px; }
+  .poker-table .center .pcard.sm .s { font-size: 14px; }
   .poker-table .center .cards { gap: 4px; }
   .pot { font-size: 12px; padding: 2px 10px; white-space: nowrap; }
   .seat { min-width: 84px; max-width: 96px; padding: 4px; }
   .seat:not(.hero) .pcard.sm { width: 26px; height: 36px; border-width: 2px; }
-  .seat:not(.hero) .pcard.sm .r { font-size: 12px; }
-  .seat:not(.hero) .pcard.sm .s { font-size: 10px; }
+  .seat:not(.hero) .pcard.sm .r { font-size: 15px; }
+  .seat:not(.hero) .pcard.sm .s { font-size: 12px; }
   .seat.hero { max-width: none; padding: 6px 10px; }
   .seat.hero .seat-info { white-space: nowrap; }
-  .seat.hero .pcard { width: 48px; height: 68px; }
-  .seat.hero .pcard .r { font-size: 21px; }
-  .seat.hero .pcard .s { font-size: 18px; }
+  .seat.hero .pcard { width: 48px; height: 68px; padding: 4px 5px; }
+  .seat.hero .pcard .r { font-size: 24px; }
+  .seat.hero .pcard .s { font-size: 31px; }
   .seat-info { font-size: 11px; line-height: 1.3; }
   .seat-info .last-act { font-size: 10px; }
   .dealer { margin-left: 2px; width: 16px; height: 16px; font-size: 10px; }

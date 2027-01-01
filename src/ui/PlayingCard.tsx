@@ -11,3 +11,8 @@ export function PlayingCard({ card, small, hidden }: { card?: Card; small?: bool
     </div>
   );
 }
+
+/** 裏から表へめくれる小さいカード。動きを減らす設定の人には、表だけを見せる。 */
+export function FlipCard({ card }: { card: Card }) {
+  return <div className="flip"><PlayingCard card={card} small /><i className="flip-back" aria-hidden="true" /></div>;
+}
