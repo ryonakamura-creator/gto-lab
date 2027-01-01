@@ -1,4 +1,5 @@
-import { defineConfig, loadEnv, type Plugin } from 'vite';
+import { loadEnv, type Plugin } from 'vite';
+import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 import { GUIDES, renderGuide, renderSitemap } from './src/guides';
 
@@ -51,7 +52,9 @@ export default defineConfig(({ mode }) => {
     base: './',
     plugins: [react(), guidePages(), contentSecurityPolicy(env.VITE_API_URL ?? '')],
     build: {
-      rollupOptions: {
+      // 対応ブラウザは Vite 5 の初期設定と同じにしておく（Vite 8 の初期設定だと Safari 16.4 より古い iPhone などが外れる）
+      target: ['es2020', 'edge88', 'firefox78', 'chrome87', 'safari14'],
+      rolldownOptions: {
         input: { app: 'index.html', ...Object.fromEntries(GUIDES.map((g) => [g.slug, `guide/${g.slug}/index.html`])) },
       },
     },
@@ -61,5 +64,5 @@ export default defineConfig(({ mode }) => {
     // 開発時は /api を Rails（docker compose の api サービス）に転送する
     server: { proxy: { '/api': process.env.API_PROXY ?? 'http://localhost:3000' } },
     test: { environment: 'node', testTimeout: 20_000, include: ['{src,scripts}/**/*.test.{ts,tsx}'] },
-  } as never;
+  };
 });
