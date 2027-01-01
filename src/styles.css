@@ -258,9 +258,22 @@ input[type='text']:focus, input[type='number']:focus, select:focus { outline: 2p
 .save-status { font-size: 12px; color: var(--text-secondary); }
 .loss-bar { height: 8px; background: var(--surface-3); border-radius: 4px; overflow: hidden; min-width: 80px; }
 .loss-bar i { display: block; height: 100%; background: var(--critical); border-radius: 0 4px 4px 0; }
-.play-stats.wide { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
+.play-stats.wide { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+@media (max-width: 900px) { .play-stats.wide { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 560px) { .play-stats.wide { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .review-plan { margin: 6px 0 0; }
-.review-spot { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; align-items: flex-end; }
+/* 復習の問題: 場のカード、ポット、手札を、テーブルと同じ並びで真ん中にそろえる。--w はカードの幅で、狭い画面では 5 枚が収まるように縮める */
+.review-table { --w: min(64px, calc((100vw - 126px) / 5)); display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 18px 10px 20px; border: 8px solid transparent; border-radius: 28px; background: var(--felt) padding-box, var(--rail) border-box; box-shadow: inset 0 0 0 1px var(--brass-line); text-align: center; }
+.review-table .cards { gap: 8px; }
+.review-table .pcard { width: var(--w); height: calc(var(--w) * 1.4); padding: calc(var(--w) * 0.08) calc(var(--w) * 0.1); }
+.review-table .pcard .r { font-size: calc(var(--w) * 0.46); }
+.review-table .pcard .s { font-size: calc(var(--w) * 0.62); }
+.review-table .lab { margin-bottom: 6px; font-size: 12px; color: #c3cdc7; }
+.review-spot { margin: 0; font-weight: 600; }
+.review-choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; margin-top: 14px; }
+.review-choices .btn { padding-inline: 8px; }
+.review-choices .btn:disabled { opacity: 0.9; }
+.review-choices .ev-chip { display: block; margin: 0; }
 .btn.good-btn { background: var(--good); }
 .btn.bad-btn { background: var(--critical); }
 .ev-chip { margin-left: 8px; font-variant-numeric: tabular-nums; opacity: 0.9; font-weight: 500; white-space: nowrap; }

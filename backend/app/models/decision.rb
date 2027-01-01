@@ -120,6 +120,13 @@ class Decision < ApplicationRecord
   # 最善の手と比べた損失（bb）。0.3 のはずが 0.30000000000000004 になる小数の誤差は、丸めて取り除く。
   def loss_of(choice) = [option(best_id)["ev"].to_f - choice["ev"].to_f, 0].max.round(3)
 
+  # 「最善」の対象にしない手か（選ぶことはできる。画面側の isExcluded と対応）。
+  # どちらも、この CPU が相手だと EV が実戦より高く出る。大きすぎるオールインは画面側で印を付けて送ってくる。
+  def excluded?(option) = option["oversized"].present? || (option["id"] == "call" && open_spot?)
+
+  # プリフロップで、まだ誰も参加していない場面か（ポットがブラインドの 1.5bb だけ）。ここでのコールは一番乗りのリンプ
+  def open_spot? = street == 0 && pot_bb.to_f == 1.5 && to_call_bb.to_f.positive?
+
   private
 
   def option(id) = Array(options).find { |o| o["id"] == id }
@@ -127,8 +134,7 @@ class Decision < ApplicationRecord
   def derive_fields
     return if options.blank? || chosen_id.blank?
 
-    # 大きすぎるオールインは、CPU が降りやすいせいで EV が高く出るので、最善の対象にしない（画面側の isOversized と対応）
-    best = Array(options).reject { |o| o["oversized"] }.max_by { |o| o["ev"].to_f }
+    best = Array(options).reject { |o| excluded?(o) }.max_by { |o| o["ev"].to_f }
     chosen = option(chosen_id)
     return if best.nil? || chosen.nil?
 

@@ -1,4 +1,4 @@
-import type { Analysis, Draws, OptionEv } from './ev';
+import { isExcluded, type Analysis, type Draws, type OptionEv } from './ev';
 
 /**
  * 「なぜそれが最善なのか」を、中級者向けの日本語で説明する。
@@ -57,8 +57,9 @@ function drawName({ straightRanks, flush, full }: Draws): string {
 
 export function explain(a: Analysis): Explanation {
   const ins = a.insight;
-  // 大きすぎるオールインはおすすめの対象外なので、ほかの手との比較にも使わない（最後に注意書きだけ出す）
-  const usable = a.options.filter((o) => !o.oversized);
+  // 大きすぎるオールインと一番乗りのリンプはおすすめの対象外なので、ほかの手との比較にも使わない（最後に注意書きだけ出す）
+  const usable = a.options.filter((o) => !isExcluded(o));
+  const limp = a.options.find((o) => o.openLimp);
   const byEv = [...usable].sort((x, y) => y.ev - x.ev);
   const best = a.options.find((o) => o.id === a.bestId)!;
   const second = byEv.find((o) => o.id !== best.id);
@@ -115,7 +116,9 @@ export function explain(a: Analysis): Explanation {
   // ---------- 2. 最善手の理由 ----------
   if (kind === 'fold') {
     const p: Part[] = [];
-    if (a.potOdds > 0) {
+    if (limp) {
+      p.push('一番乗りで参加するなら、コール（リンプ）ではなくレイズで入るのが基本です。', bestAggr ? `この手は「${bestAggr.label}」にしても EV が ${bb(bestAggr.ev)} なので、降ります。` : 'この手は、そこまで強くないので降ります。');
+    } else if (a.potOdds > 0) {
       if (a.equity < a.potOdds) {
         p.push('コールに必要な勝率（', T('potodds', 'ポットオッズ'), `）は ${pct(a.potOdds)} ですが、推定レンジ相手の勝率は ${pct(a.equity)} しかありません。`);
       } else {
@@ -126,15 +129,14 @@ export function explain(a: Analysis): Explanation {
         else p.push('ただ、勝率だけなら足りていても、この先のストリートでさらに賭けられたときに、降りるか高いコールをするかの苦しい選択が続きます（', T('reverse-implied', 'リバースインプライドオッズ'), '）。そのぶんを含めると、ここで降りる方が得です。');
       }
     } else p.push('参加しても、この先で損をする場面の方が多くなります。');
-    if (k > 1) p.push(`相手が ${k} 人いるので、全員に勝たないとポットを取れません。`);
+    if (k > 1 && !limp) p.push(`相手が ${k} 人いるので、全員に勝たないとポットを取れません。`);
     points.push(p);
   } else if (kind === 'call') {
     const p: Part[] = [];
     const short = a.potOdds - a.equity;
     if (ins.street === 0 && ins.unopened) {
-      // 一番乗りのリンプ（または SB のコール）が最善になった場合
-      p.push('この CPU たちは参加する手が広いので、レイズしても降りてくれにくく、安くフロップを見る方が得という結果になりました。');
-      p.push('ただし一般的には、一番乗りはリンプではなくレイズで入るのが基本です（強い相手には、リンプは弱い手だと狙われやすい）。');
+      // 先にリンプした人がいる場面（一番乗りのリンプは最善にならない）
+      p.push('先に 1bb だけで参加した人がいるので、続いてコールすると、安くフロップを見られます。この CPU たちは参加する手が広く、レイズしても降りてくれにくいので、コールが得という結果になりました。');
     } else if (a.equity >= a.potOdds) {
       p.push(`勝率 ${pct(a.equity)} が、コールに必要な勝率 ${pct(a.potOdds)}（`, T('potodds', 'ポットオッズ'), '）を上回っているので、降りるより得です。');
     } else if (ins.outs >= 4) {
@@ -241,6 +243,9 @@ export function explain(a: Analysis): Explanation {
   const jam = a.options.find((o) => o.oversized);
   if (jam && jam.ev > best.ev) {
     shown.push([`「${jam.label}」の EV は ${bb(jam.ev)} と高く出ていますが、おすすめからは外しています。この CPU が大きすぎるベットに降りやすいためで、人が相手だと強い手にだけコールされ、大きく失いやすい打ち方です。`]);
+  }
+  if (limp && limp.ev > best.ev) {
+    shown.push([`「${limp.label}」（リンプ）の EV は ${bb(limp.ev)} と高く出ていますが、おすすめからは外しています。この CPU がリンプをあまりとがめないためで、強い相手には弱い手だと狙われやすい打ち方です。`]);
   }
   return { summary, points: shown };
 }
