@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 import { formatCards } from '../engine/cards';
 import { categoryOf, evaluate } from '../engine/evaluator';
 import { mulberry32, randomSeed } from '../engine/rng';
@@ -9,7 +9,8 @@ import { saveHand, type HandDto } from '../api/client';
 import { recordVisit } from '../api/visits';
 import { useAuth } from './auth';
 import { solver } from '../workers/client';
-import { PlayingCard } from './PlayingCard';
+import { FlipCard } from './PlayingCard';
+import { potTo } from './seating';
 import { Term } from './Term';
 import { AnalysisPanel } from './play/AnalysisPanel';
 import { Feedback, Review } from './play/HandReview';
@@ -194,13 +195,14 @@ export function PlayView() {
         <div className="stack">
           <section className={`poker-table n${s.n}`}>
             {Array.from({ length: s.n }, (_, seat) => (
-              <Seat key={seat} state={s} p={seat} reveal={seat === HERO || !!(s.done && s.showdown && !s.folded[seat])} handName={seat === HERO ? heroHandName : handNameOf(seat)} />
+              <Seat key={`${game.handNo}-${seat}`} state={s} p={seat} reveal={seat === HERO || !!(s.done && s.showdown && !s.folded[seat])} handName={seat === HERO ? heroHandName : handNameOf(seat)} />
             ))}
             <div className="center">
               <div className="cards">
-                {[0, 1, 2, 3, 4].map((i) => (s.board[i] !== undefined ? <PlayingCard key={i} card={s.board[i]} small /> : <div key={i} className="pcard sm slot" />))}
+                {[0, 1, 2, 3, 4].map((i) => (s.board[i] !== undefined ? <div key={i} style={{ '--k': i } as CSSProperties}><FlipCard card={s.board[i]} /></div> : <div key={i} className="pcard sm slot" />))}
               </div>
-              <div className="pot">ポット <b>{fmtBb(pot(s))}</b> · {STREET_NAMES[s.street]}</div>
+              <div className="pot">ポット <b key={pot(s)} className="pot-num">{fmtBb(pot(s))}</b> · {STREET_NAMES[s.street]}</div>
+              {s.done && s.winners?.map((w) => <div key={w} className="pot-win" style={potTo(((w - HERO + s.n) % s.n) * (360 / s.n))} aria-hidden="true"><i /><i /><i /></div>)}
             </div>
           </section>
 
