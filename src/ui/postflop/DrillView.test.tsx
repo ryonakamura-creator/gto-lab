@@ -14,7 +14,9 @@ beforeEach(noServer);
 afterEach(reset);
 /** 表に 169 個のボタンがあり、getByRole では遅いので、文字で探す。 */
 const button = (name: string) => [...document.querySelectorAll('button')].find((b) => b.textContent.startsWith(name))!;
-const answer = async () => { await screen.findByText('の番', { exact: false }); fireEvent.click(document.querySelector('.pf-choice')!); };
+/** 自分の番が来るのを待つ。「の番」の文字で待つと、途中の「自分の番までとばす」にも当たるので、押せる答えのボタンで見る。 */
+const myTurn = () => waitFor(() => { const b = document.querySelector('.pf-choice:not(:disabled)'); expect(b).not.toBeNull(); return b!; }, { timeout: 6000 });
+const answer = async () => { fireEvent.click(await myTurn()); };
 
 describe('問題ドリルの画面', () => {
   it('5 問解くと、正誤と理由が出て、最後に結果とクセが出る', async () => {
@@ -43,7 +45,7 @@ describe('問題ドリルの画面', () => {
     await waitFor(() => expect(sent()).toBe(1)); // 開いた人
     fireEvent.click(button('すぐ表示'));
     fireEvent.click(button('始める'));
-    await screen.findByText('の番', { exact: false });
+    await myTurn();
     expect(sent()).toBe(1); // 見ただけでは数えない
     await answer();
     await waitFor(() => expect(JSON.parse(localStorage.getItem(VISITS_KEY)!)).toHaveProperty('drill'));
@@ -71,7 +73,7 @@ describe('問題ドリルの画面', () => {
     fireEvent.click(button('1 人ずつ動く'));
     fireEvent.click(button('UTG'));
     fireEvent.click(button('始める'));
-    await screen.findByText('の番', { exact: false });
+    await myTurn();
     const faces = () => document.querySelectorAll('.pcard:not(.back)').length;
     expect(faces()).toBe(2);
     fireEvent.click(document.querySelector('.pf-choice.act-raise')!);
@@ -89,7 +91,7 @@ describe('問題ドリルの画面', () => {
     expect(button('UTG')).toBeUndefined();
     fireEvent.click(button('すぐ表示'));
     fireEvent.click(button('始める'));
-    await screen.findByText('の番', { exact: false });
+    await myTurn();
     expect(document.querySelectorAll('.seat')).toHaveLength(3);
   });
 

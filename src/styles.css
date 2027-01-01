@@ -40,7 +40,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .brand { display: flex; align-items: baseline; gap: 10px; }
 .brand h1 { font-size: 20px; margin: 0; letter-spacing: 0.02em; }
 .brand span { color: var(--text-secondary); font-size: 12px; }
-.tabs { display: flex; gap: 4px; background: var(--surface-1); padding: 4px; border-radius: 10px; border: 1px solid var(--border); }
+.tabs { display: flex; flex-wrap: wrap; gap: 4px; background: var(--surface-1); padding: 4px; border-radius: 10px; border: 1px solid var(--border); }
 .tabs button { background: none; border: 0; padding: 7px 14px; border-radius: 7px; cursor: pointer; color: var(--text-secondary); white-space: nowrap; }
 .tabs button[aria-selected='true'] { background: var(--surface-3); color: var(--text-primary); }
 .tabs button:hover { color: var(--text-primary); }
