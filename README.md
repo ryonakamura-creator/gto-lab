@@ -206,7 +206,7 @@ docker compose exec api bin/rails coach:eval   # AI コーチの精度を測る�
 - **データベース**: [Neon](https://neon.com/) で Postgres を作り、接続文字列（コネクションプーリングなしの `postgresql://...?sslmode=require`）を控える。
 - **Rails API**: [Render](https://render.com/) の「New → Blueprint」でこのリポジトリを選ぶと、[render.yaml](render.yaml) のとおりに [backend/Dockerfile](backend/Dockerfile) でビルドされる。`DATABASE_URL` に Neon の接続文字列を入れる（`SECRET_KEY_BASE` は自動生成）。起動のたびに `db:prepare` でマイグレーションを当てる。
 - **画面**: GitHub のリポジトリの Settings → Variables に `API_URL`（Render の URL）を入れると、GitHub Pages 版がその API を使う。CORS は `FRONTEND_ORIGIN`（GitHub Pages のオリジン）1 つだけを許可する。
-- Render の無料プランは 15 分アクセスがないと止まるので、最初のアクセスは起動に 1 分ほどかかる（画面は最大 120 秒待つ）。
+- Render の無料プランは 15 分アクセスがないと止まるので、最初のアクセスは起動に 1 分ほどかかる（画面は最大 120 秒待つ）。日本時間の 8 時〜翌 2 時は、[keep-awake.yml](.github/workflows/keep-awake.yml) が約 10 分ごとに声をかけて起こしておく（GitHub の自動実行は遅れることがあるので、たまに止まる）。やめるときは Variables の `KEEP_AWAKE` を `off` にする。
 
 ### GitHub Codespaces で動かす
 

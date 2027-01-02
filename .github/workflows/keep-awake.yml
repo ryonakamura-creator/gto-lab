@@ -1,0 +1,25 @@
+# Render の無料プランは 15 分アクセスがないと止まるので、よく使われる時間だけ、約 10 分ごとに声をかけて起こしておく。
+# 一日中にしないのは、無料枠（1 か月 750 時間）に余裕を残すため（1 日 18 時間なら約 560 時間）。
+# GitHub の都合で遅れたり飛んだりすることがあるので、止まるのを必ず防げるわけではない。
+name: Keep awake
+on:
+  schedule:
+    - cron: "3-59/10 0-16,23 * * *" # 日本時間 8:03〜翌 1:53
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: keep-awake
+  cancel-in-progress: true
+jobs:
+  ping:
+    if: vars.API_URL != '' && vars.KEEP_AWAKE != 'off'
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      # /up は DB を使わない（/api/health だと Neon も起き続け、そちらの無料枠を使い切ってしまう）
+      - name: サーバーに声をかける
+        env:
+          API_URL: ${{ vars.API_URL }}
+        run: |
+          curl -sS -o /dev/null --fail --max-time 90 --retry 1 --retry-all-errors -w '%{http_code} %{time_total}秒\n' "$API_URL/up" \
+            || echo '::warning::サーバーから応答がありませんでした（次の回でもう一度試します）'
