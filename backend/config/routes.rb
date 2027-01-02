@@ -1,4 +1,7 @@
 Rails.application.routes.draw do
+  # サーバーが動いているかだけを返す（DB は使わない）。止まらないように声をかける keep-awake.yml が使う
+  get "up", to: "rails/health#show"
+
   namespace :api do
     get "health", to: "health#show"
     post "signup", to: "users#create"
