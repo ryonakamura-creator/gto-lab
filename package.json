@@ -17,7 +17,8 @@
     "measure:postflop": "tsx scripts/measure-postflop.ts",
     "bench": "tsx scripts/bench.ts",
     "threads": "tsx scripts/threads/index.ts",
-    "threads:login": "tsx scripts/threads/login-cli.ts"
+    "threads:login": "tsx scripts/threads/login-cli.ts",
+    "x": "tsx scripts/x/index.ts"
   },
   "dependencies": {
     "react": "^18.3.1",

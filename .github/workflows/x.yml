@@ -1,0 +1,38 @@
+# X に、ポーカーの問題を 1 日 1 件投稿する（準備の手順は docs/x.md）
+# 自動の投稿は、リポジトリの Variables で X_LIVE を on にするまで動かない
+name: X
+on:
+  schedule:
+    - cron: "3 11 * * *" # 日本時間 20:03 ごろ（混み具合で 30 分ほど遅れることがある）
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 練習は投稿しない。本番は X_LIVE が on のときだけ投稿する
+        type: choice
+        options: [練習, 本番, 最初の1件の練習, 最初の1件]
+        default: 練習
+permissions:
+  contents: read
+concurrency:
+  group: x
+  cancel-in-progress: false
+jobs:
+  post:
+    if: github.event_name == 'workflow_dispatch' || vars.X_LIVE == 'on'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run x -- ${{ (github.event_name == 'schedule' || inputs.mode == '本番' || inputs.mode == '最初の1件') && '--live' || '' }} ${{ startsWith(inputs.mode, '最初の1件') && '--first' || '' }}
+        env:
+          X_API_KEY: ${{ secrets.X_API_KEY }}
+          X_API_SECRET: ${{ secrets.X_API_SECRET }}
+          X_ACCESS_TOKEN: ${{ secrets.X_ACCESS_TOKEN }}
+          X_ACCESS_SECRET: ${{ secrets.X_ACCESS_SECRET }}
+          X_USERNAME: ${{ vars.X_USERNAME }}
+          X_LIVE: ${{ vars.X_LIVE }}
