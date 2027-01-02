@@ -105,7 +105,8 @@ flowchart LR
 - 169×169 のプリフロップ・エクイティ行列は [scripts/gen-preflop-equity.ts](scripts/gen-preflop-equity.ts) で生成（各ペア 12,000 サンプル、最大標準誤差 0.46%）。[scripts/verify-equity.ts](scripts/verify-equity.ts) で全列挙の厳密値と突き合わせて検証できます。
 
 ### 8. Threads への自動投稿（[scripts/threads](scripts/threads)）
-- ポーカーの問題と答えを、GitHub Actions から 1 日 1 件、自分のアカウントに投稿します。**Threads の公式 API だけ**を使い、画面の自動操作や、自動の返信・いいね・フォローはしません。しくみと止め方は [docs/threads.md](docs/threads.md) にあります。
+- ポーカーの問題と答えを、GitHub Actions から 1 日 1 件、自分のアカウントに投稿します。**Threads の公式 API だけ**を使い、画面の自動操作や、自動の返信・いいね・フォローはしません。しくみと止め方は [docs/threads.md](docs/threads.md) にあります（今は止めています）。
+- 同じ考え方で、X にも 1 日 1 件投稿する仕組みを作りました（[scripts/x](scripts/x)、[docs/x.md](docs/x.md)）。問題の答えと数字は、アプリの問題ドリルと同じ計算で出した値から文に入れるので、写し間違いが起きません。
 
 ## 正しさの検証（テスト）
 
@@ -180,6 +181,7 @@ npm run lint       # 書き方のチェック（ESLint）
 npm run build      # 本番ビルド（dist/）
 npm run bench      # 役判定のベンチマーク
 npm run gen:equity # エクイティ行列の再生成（数分）
+npm run x          # X への投稿の練習モード（投稿はしない。docs/x.md）
 npm run threads    # Threads への投稿の練習モード（投稿はしない。docs/threads.md）
 ```
 
